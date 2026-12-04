@@ -49,10 +49,21 @@ export class ListOverdueItems {
         )
     }
 
-    private isOverdue(item: ItemsSchema): Promise<boolean> {
+    /**
+     * Checks an item's schedules one at a time and stops at the first overdue one. The old
+     * Promise.all over every schedule id fired one DynamoDB read per id at once, which on
+     * 1-RCU tables meant a burst of throttled reads for items with long schedule arrays (GH-405);
+     * most items are decided by their first schedule or two.
+     */
+    private async isOverdue(item: ItemsSchema): Promise<boolean> {
         const now: number = Date.now()
-        return Promise.all(item.schedule.map((scheduleId: string) => this.scheduleTable.get(scheduleId)))
-            .then((schedules: ScheduleSchema[]) => schedules.some((schedule) => schedule && schedule.endTime < now))
+        for (const scheduleId of item.schedule) {
+            const schedule: ScheduleSchema = await this.scheduleTable.get(scheduleId)
+            if (schedule && schedule.endTime < now) {
+                return true
+            }
+        }
+        return false
     }
 
     private performAllFVAs(input: ListOverdueItemsInput): Promise<void> {
