@@ -10,6 +10,6 @@ export function defineListMyOwnedItemsFunction(stack: Stack, tables: RmsTables):
         "ListMyOwnedItems",
         "handlers/api/ListMyOwnedItems.handler",
         tables,
-        ["main"]
+        ["main", "user"]
     )
 }

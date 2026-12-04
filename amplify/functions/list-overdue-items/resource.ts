@@ -10,6 +10,6 @@ export function defineListOverdueItemsFunction(stack: Stack, tables: RmsTables):
         "ListOverdueItems",
         "handlers/api/ListOverdueItems.handler",
         tables,
-        ["items", "schedule"]
+        ["items", "schedule", "user"]
     )
 }

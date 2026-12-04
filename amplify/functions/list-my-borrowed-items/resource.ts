@@ -10,6 +10,6 @@ export function defineListMyBorrowedItemsFunction(stack: Stack, tables: RmsTable
         "ListMyBorrowedItems",
         "handlers/api/ListMyBorrowedItems.handler",
         tables,
-        ["items"]
+        ["items", "user"]
     )
 }
