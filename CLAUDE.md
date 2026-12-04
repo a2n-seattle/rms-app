@@ -219,3 +219,11 @@ bumps the number again, so the branch name is now off-by-one from the
 
 Commits on a small-fix branch don't need a `Refs #N` trailer (there's no
 issue to reference).
+
+## Dev manager (issue GH-477)
+
+A manager session on Jeremy's Mac mini (`jyau-life`'s `scripts/mac-manager`, block `[rms-app]`, started by hand, never at login) works approved issues with `/dev-loop` (`.claude/skills/dev-loop`) and plans with `/issue-plan`. GitHub CI is the gate (there is no local CI). Scripts in `scripts/dev/` (rules in `ts-code/__dev__/devloop/rules.ts`, tested in `ts-code/__tests__/unit/devloop/`; run `npm run build` first):
+
+- `pr-checks.mjs <pr>`: waits for `gh pr checks`, sets the Life task.
+- `auto-merge.mjs <pr>`: routine PRs only, and ONLY branches `GH-<N>/yauj/v<k>` (never another person's PR). Routine = every file is docs, a test, a skill or dev tooling; `amplify/`, `ts-code/src/db/`, `.github/`, auth, IAM and dependencies are always significant (Jeremy merges those). Also needs green checks, the builder's `## Merge class` routine, `## Decisions Needed` None, an approved issue without a flag label, a 5-minute veto window (comment or label `hold`); dry run until `~/.claude/auto-merge.on` exists, `~/.claude/auto-merge.off` is Jeremy's kill switch.
+- `post-merge-check.mjs <pr>`: watches `backend-cd.yml` (deploy, then `test:integ`) for the merge commit. Failed run: a revert PR limited to the merged PR's own commit (refused if it touches other files), merged by the script, issue labelled `needs-human`, alert on the issue and in the Life task; a failed re-check of the revert (`--after-revert`) stops and tells Jeremy. A run that could not be checked (exit 3) never reverts.

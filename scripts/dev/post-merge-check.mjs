@@ -1,0 +1,49 @@
+#!/usr/bin/env node
+// After a merge to alpha: watch backend-cd.yml (deploy, then test:integ) for the merge commit (issue GH-477).
+//   node scripts/dev/post-merge-check.mjs <pr> [--after-revert] [--wait-s 2400]
+// exit 0 = passed (the issue may be closed), 1 = failed (a revert PR is made and merged, the issue gets needs-human, an alert goes out; after a failed
+// re-check of the revert: stop and tell Jeremy), 3 = COULD NOT RUN (never a revert). The revert undoes only the merged PR's own commit and is refused otherwise.
+import { setTimeout as sleep } from 'node:timers/promises'
+import { BASE, REPO, gh, ghJson, lifeTask, refsIssue, rules } from './lib.mjs'
+
+const { runState, postMergeAction, revertScope, revertNames } = rules()
+const pr = Number(process.argv[2]), afterRevert = process.argv.includes('--after-revert'), waitS = Number(process.argv[process.argv.indexOf('--wait-s') + 1]) || 2400
+if (!pr) { console.error('usage: post-merge-check.mjs <pr> [--after-revert] [--wait-s N]'); process.exit(2) }
+
+const v = ghJson(['pr', 'view', String(pr), '--repo', REPO, '--json', 'mergeCommit,body,files,title'])
+const sha = v.mergeCommit?.oid, n = refsIssue(v.body)
+if (!sha) { console.log('PR is not merged'); process.exit(3) }
+const start = Date.now(), end = start + waitS * 1000
+let state = 'pending'
+while (state === 'pending' && Date.now() < end) {
+  const runs = ghJson(['run', 'list', '--repo', REPO, '--workflow', 'backend-cd.yml', '--branch', BASE, '--commit', sha, '--json', 'status,conclusion', '--limit', '1'])
+  state = runState(runs[0] || null)
+  if (!runs.length && state === 'could-not-run' && Date.now() < start + 120000) state = 'pending' // give GitHub two minutes to start the run
+  if (state === 'pending') await sleep(30000)
+}
+if (state === 'pending') state = 'could-not-run'
+const act = postMergeAction(state, afterRevert)
+console.log(JSON.stringify({ pr, sha, state, action: act }))
+const alert = async (text) => { if (n) await lifeTask(n, 'rolled-back', text); gh(['issue', 'comment', String(n || pr), '--repo', REPO, '--body', `${text}\n\n<!-- issue-progress:v1 -->`]) }
+
+if (act === 'close') { if (n) await lifeTask(n, 'done', `PR #${pr} deployed and test:integ passed`); process.exit(0) }
+if (act === 'tell-could-not-run') { if (n) await lifeTask(n, 'verifying', `PR #${pr}: the post-merge run could not be checked`); process.exit(3) }
+if (act === 'stop-and-tell') { await alert(`Revert of #${pr} also failed backend-cd.yml. Stopped: needs a human.`); if (n) gh(['issue', 'edit', String(n), '--repo', REPO, '--add-label', 'needs-human']); process.exit(1) }
+
+// revert: only the merged PR's own commit, on its own branch from alpha, merged by this script (the one standing exception to "Jeremy merges").
+const { branch, title } = revertNames(pr)
+const { execFileSync } = await import('node:child_process')
+const git = (...a) => execFileSync('git', a, { encoding: 'utf8' })
+git('fetch', 'origin', BASE)
+git('switch', '-C', branch, `origin/${BASE}`)
+git('revert', '--no-edit', sha)
+const touched = git('diff', '--name-only', `origin/${BASE}...HEAD`).split('\n').filter(Boolean)
+const scope = revertScope(v.files.map((f) => f.path), touched)
+if (!scope.ok) { await alert(`Could not revert #${pr} safely (files outside the PR: ${scope.extra.join(', ') || 'none touched'}). Needs a human.`); process.exit(1) }
+git('push', 'origin', branch)
+const body = `Reverts #${pr}: the post-merge deploy or integ test failed.\n\n## Smoke checks\n\n## Merge class\nroutine: restores the tree before #${pr}\n\n## Decisions Needed\nNone\n\nRefs #${n || pr}\n`
+const url = gh(['pr', 'create', '--repo', REPO, '--base', BASE, '--head', branch, '--title', title, '--body', body]).trim()
+gh(['pr', 'merge', url, '--repo', REPO, '--squash', '--delete-branch', '--admin'])
+if (n) gh(['issue', 'edit', String(n), '--repo', REPO, '--add-label', 'needs-human'])
+await alert(`#${pr} failed its post-merge deploy/integ run and was reverted (${url}). Re-check with: node scripts/dev/post-merge-check.mjs <revert pr> --after-revert`)
+process.exit(1)

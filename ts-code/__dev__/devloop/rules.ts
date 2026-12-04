@@ -1,0 +1,120 @@
+/**
+ * Pure rules of the dev manager (issue GH-477): which PRs it may merge by itself, and what a
+ * failed post-merge deploy does. No I/O here; scripts/dev/*.mjs run these after `npm run build`.
+ */
+
+/** Only Jeremy's own branches (GH-<N>/yauj/v<k>) are ever auto-merged, never other people's PRs. */
+export const OWN_BRANCH = /^GH-[0-9]+\/yauj\/v[0-9]+$/
+
+export const BLOCK_LABELS = ["needs-human", "needs-info", "blocked", "security", "epic", "hold"]
+
+/** Paths that make a PR significant whatever else it holds: infra, data model, CI, auth, IAM, dependencies. */
+const SIGNIFICANT = [
+    /^amplify\//,
+    /^amplify\.yml$/,
+    /^ts-code\/src\/db\//,
+    /^\.github\//,
+    /^backend-[^/]*\.js$/,
+    /^package(-lock)?\.json$/,
+    /^tsconfig[^/]*\.json$/,
+    /(^|\/)(auth|iam|cognito|secrets?|credentials?)([^a-z]|$)/i,
+]
+
+/** A PR is routine only when EVERY file is docs, a test, a skill or a dev script. */
+const ROUTINE = [/\.md$/, /^ts-code\/__tests__\//, /^ts-code\/__dev__\//, /^\.claude\//, /^scripts\/dev\//]
+
+export function classify(files: string[]): { class: "routine" | "significant"; reasons: string[] } {
+    const reasons: string[] = []
+    if (files.length === 0) reasons.push("no files")
+    for (const f of files) {
+        if (SIGNIFICANT.some((r) => r.test(f))) reasons.push(`${f} is infra, data, CI, auth or dependencies`)
+        else if (!ROUTINE.some((r) => r.test(f))) reasons.push(`${f} is not docs, a test or dev tooling`)
+    }
+    return { class: reasons.length ? "significant" : "routine", reasons }
+}
+
+/** The builder states its class in `## Merge class` (first word); `## Decisions Needed` must say None. */
+export function bodyFacts(body: string): { builder: string | null; decisionsNone: boolean } {
+    const section = (name: string): string | null => {
+        const m = new RegExp(`^##\\s+${name}\\s*$([\\s\\S]*?)(?=^##\\s|(?![\\s\\S]))`, "mi").exec(body || "")
+        return m ? m[1].trim() : null
+    }
+    const mc = section("Merge class")
+    const dn = section("Decisions Needed")
+    const word = mc ? /^[`*_\s]*(routine|significant)/i.exec(mc) : null
+    return { builder: word ? word[1].toLowerCase() : null, decisionsNone: dn !== null && /^[`*_\s-]*none\b/i.test(dn) }
+}
+
+export interface MergeInput {
+    head: string
+    draft: boolean
+    behind: boolean
+    checks: { name: string; state: string }[] // gh pr checks: SUCCESS, FAILURE, PENDING, ...
+    files: string[]
+    body: string
+    labels: string[] // the PR's labels
+    issue: { number: number; labels: string[] } | null
+    killSwitch: boolean
+}
+
+/** merge or wait, with every reason. The first `merge` is followed by a 5-minute veto window (comment or label `hold`). */
+export function decideMerge(x: MergeInput): { action: "merge" | "wait"; why: string[] } {
+    const why: string[] = []
+    if (x.killSwitch) why.push("kill switch ~/.claude/auto-merge.off exists")
+    if (!OWN_BRANCH.test(x.head)) why.push(`branch ${x.head} is not GH-<N>/yauj/v<k>: only Jeremy's own PRs are auto-merged`)
+    if (x.draft) why.push("PR is a draft")
+    if (x.behind) why.push("PR is behind alpha")
+    if (x.checks.length === 0) why.push("no checks reported yet")
+    for (const c of x.checks) if (c.state !== "SUCCESS" && c.state !== "SKIPPED") why.push(`check ${c.name} is ${c.state}`)
+    const cls = classify(x.files)
+    if (cls.class !== "routine") why.push(`class is significant (${cls.reasons[0]})`)
+    const facts = bodyFacts(x.body)
+    if (facts.builder !== "routine") why.push(`builder class is ${facts.builder || "missing"}, not routine`)
+    if (!facts.decisionsNone) why.push("`## Decisions Needed` is not None")
+    if (x.labels.includes("hold")) why.push("label hold")
+    if (!x.issue) why.push("the PR names no issue (`Refs #N`)")
+    else {
+        if (!x.issue.labels.includes("approved")) why.push(`issue #${x.issue.number} is not approved`)
+        for (const b of BLOCK_LABELS) if (x.issue.labels.includes(b)) why.push(`issue #${x.issue.number} has label ${b}`)
+    }
+    return { action: why.length ? "wait" : "merge", why }
+}
+
+export type RunState = "pass" | "fail" | "could-not-run"
+
+/** One backend-cd.yml run for the merge commit -> a state. A run that is missing or cancelled COULD NOT RUN: it never reverts. */
+export function runState(run: { status: string; conclusion: string | null } | null): RunState | "pending" {
+    if (!run) return "could-not-run"
+    if (run.status !== "completed") return "pending"
+    if (run.conclusion === "success") return "pass"
+    if (run.conclusion === "failure" || run.conclusion === "timed_out") return "fail"
+    return "could-not-run"
+}
+
+export type PostMergeAction = "close" | "revert" | "stop-and-tell" | "tell-could-not-run" | "wait"
+
+/**
+ * What the manager does after a merge. `afterRevert` = this is the re-check of the revert itself:
+ * a failure there stops everything and tells Jeremy (no second revert).
+ */
+export function postMergeAction(state: RunState | "pending", afterRevert: boolean): PostMergeAction {
+    if (state === "pending") return "wait"
+    if (state === "could-not-run") return "tell-could-not-run"
+    if (state === "pass") return "close"
+    return afterRevert ? "stop-and-tell" : "revert"
+}
+
+/**
+ * The revert PR must undo the merged PR and nothing else: the commits to revert are the merge commit
+ * (squash) or the PR's own commits, and the files the revert touches must be a subset of the PR's files.
+ */
+export function revertScope(prFiles: string[], revertFiles: string[]): { ok: boolean; extra: string[] } {
+    const allowed = new Set(prFiles)
+    const extra = revertFiles.filter((f) => !allowed.has(f))
+    return { ok: revertFiles.length > 0 && extra.length === 0, extra }
+}
+
+/** Branch and title of a revert PR for merged PR `m`. Not an own `GH-<N>/yauj` branch, so it is never auto-merged by decideMerge. */
+export function revertNames(m: number): { branch: string; title: string } {
+    return { branch: `revert-${m}`, title: `Revert #${m} (failed post-merge deploy)` }
+}
