@@ -93,3 +93,54 @@ test('will return no items when the borrower has no UserTable row yet', async ()
         nextPageToken: undefined
     })
 })
+
+test('will stop reading an item\'s schedules at the first overdue one instead of fanning out to all of them (GH-405)', async () => {
+    const overdue = { id: "sched-a", borrower: TestConstants.BORROWER, itemIds: ["item-1"], startTime: 0, endTime: 1 }
+    const seed: any = {
+        main: {},
+        items: {
+            "item-1": { id: "item-1", familyId: "f", name: "item-1", notes: "", borrower: TestConstants.BORROWER, borrowTime: 0, returnTime: 0, history: [], schedule: ["sched-a", "sched-b", "sched-c", "sched-d"] }
+        },
+        batch: {}, tags: {}, history: {},
+        schedule: {
+            "sched-a": overdue,
+            "sched-b": { ...overdue, id: "sched-b" },
+            "sched-c": { ...overdue, id: "sched-c" },
+            "sched-d": { ...overdue, id: "sched-d" }
+        },
+        transactions: {},
+        user: { [TestConstants.BORROWER]: { id: TestConstants.BORROWER, owned: [], reserved: [], borrowed: ["item-1"], history: [] } }
+    }
+    const dbClient: LocalDBClient = new LocalDBClient(seed)
+    const getSpy = jest.spyOn(dbClient, "get")
+    const api: ListOverdueItems = new ListOverdueItems(dbClient)
+
+    const result = await api.execute({ borrower: TestConstants.BORROWER })
+
+    expect(result.items.map((i) => i.id)).toEqual(["item-1"])
+    // user row + the item + only the first schedule (4 schedules exist; the old Promise.all read all 4)
+    expect(getSpy).toHaveBeenCalledTimes(3)
+})
+
+test('will treat an item as not overdue when none of its schedules have ended, reading each schedule once (GH-405)', async () => {
+    const future = Date.now() + 10 * 24 * 3600 * 1000
+    const seed: any = {
+        main: {},
+        items: {
+            "item-1": { id: "item-1", familyId: "f", name: "item-1", notes: "", borrower: TestConstants.BORROWER, borrowTime: 0, returnTime: 0, history: [], schedule: ["sched-a", "sched-b"] }
+        },
+        batch: {}, tags: {}, history: {},
+        schedule: {
+            "sched-a": { id: "sched-a", borrower: TestConstants.BORROWER, itemIds: ["item-1"], startTime: 0, endTime: future },
+            "sched-b": { id: "sched-b", borrower: TestConstants.BORROWER, itemIds: ["item-1"], startTime: 0, endTime: future }
+        },
+        transactions: {},
+        user: { [TestConstants.BORROWER]: { id: TestConstants.BORROWER, owned: [], reserved: [], borrowed: ["item-1"], history: [] } }
+    }
+    const dbClient: LocalDBClient = new LocalDBClient(seed)
+    const getSpy = jest.spyOn(dbClient, "get")
+    const api: ListOverdueItems = new ListOverdueItems(dbClient)
+
+    await expect(api.execute({ borrower: TestConstants.BORROWER })).resolves.toEqual({ items: [], nextPageToken: undefined })
+    expect(getSpy).toHaveBeenCalledTimes(4)
+})
