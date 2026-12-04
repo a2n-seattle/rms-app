@@ -10,6 +10,6 @@ export function defineListHistoryFunction(stack: Stack, tables: RmsTables): Func
         "ListHistory",
         "handlers/api/ListHistory.handler",
         tables,
-        ["history"]
+        ["history", "user"]
     )
 }
