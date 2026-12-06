@@ -1,5 +1,6 @@
 "use client"
 
+import styles from "../login/login.module.css"
 import { signIn } from "aws-amplify/auth"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
@@ -36,18 +37,20 @@ export default function TestLoginPage() {
     }
 
     return (
-        <div>
-            <h1>Test sign-in</h1>
-            <form onSubmit={handleSubmit}>
-                <label>
+        <main className={styles.page}>
+            <form className={styles.card} onSubmit={handleSubmit}>
+                <h1 className={styles.title}>Test sign-in</h1>
+                <label className={styles.field}>
                     Email: <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
                 </label>
-                <label>
+                <label className={styles.field}>
                     Password: <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
                 </label>
-                <button type="submit">Sign in</button>
-                {error && <p>{error}</p>}
+                <button className={styles.primary} type="submit">
+                    Sign in
+                </button>
+                {error && <p className={styles.error}>{error}</p>}
             </form>
-        </div>
+        </main>
     )
 }

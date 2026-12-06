@@ -44,7 +44,7 @@
 }
 
 .toggleLink {
-    color: var(--color-primary);
+    color: var(--color-primary-text);
     font-weight: 500;
     font-size: 0.9rem;
 }
@@ -58,7 +58,7 @@
 }
 
 .itemLink:hover {
-    color: var(--color-primary);
+    color: var(--color-primary-text);
 }
 
 .actionBar {
@@ -80,7 +80,7 @@
 .field input {
     padding: 0.5rem;
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-control);
     background: var(--color-surface);
     color: var(--color-text);
     font: inherit;

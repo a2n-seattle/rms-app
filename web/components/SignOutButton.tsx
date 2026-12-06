@@ -3,6 +3,7 @@
 import { signOut } from "aws-amplify/auth"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/Button"
+import styles from "./SignOutButton.module.css"
 
 export function SignOutButton() {
     const router = useRouter()
@@ -13,7 +14,7 @@ export function SignOutButton() {
     }
 
     return (
-        <Button variant="secondary" onClick={handleSignOut}>
+        <Button variant="secondary" className={styles.signOut} onClick={handleSignOut}>
             Sign out
         </Button>
     )

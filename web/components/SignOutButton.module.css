@@ -1,0 +1,11 @@
+/* Ink on the sage header band (jyau-life: Sign out is an ink-filled pill). */
+.signOut {
+    background: var(--color-text);
+    border-color: var(--color-text);
+    color: var(--color-bg);
+}
+
+.signOut:hover {
+    background: var(--color-text);
+    opacity: 0.85;
+}

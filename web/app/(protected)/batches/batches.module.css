@@ -20,7 +20,7 @@
 }
 
 .batchLink:hover {
-    color: var(--color-primary);
+    color: var(--color-primary-text);
 }
 
 .footer {
@@ -28,6 +28,6 @@
 }
 
 .loadMore {
-    color: var(--color-primary);
+    color: var(--color-primary-text);
     font-weight: 500;
 }

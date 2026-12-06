@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation"
-import Link from "next/link"
 import { getSession } from "@/lib/session"
+import { NavLinks } from "@/components/NavLinks"
 import { SignOutButton } from "@/components/SignOutButton"
 import { CartProvider } from "@/lib/cart/CartContext"
 import { CartBadge } from "@/components/ui/CartBadge"
@@ -16,21 +16,12 @@ export default async function ProtectedLayout({ children }: { children: React.Re
     return (
         <div className={themeStyles.appShell}>
             <CartProvider>
-                <nav className={styles.nav}>
-                    <div className={styles.navLinks}>
-                        <a href="/dashboard" className={styles.navLink}>
-                            Dashboard
-                        </a>
-                        <a href="/browse" className={styles.navLink}>
-                            Browse
-                        </a>
-                        <Link href="/batches" className={styles.navLink}>
-                            Batches
-                        </Link>
-                    </div>
+                <header className={styles.band}>
+                    <span className={styles.brand}>RMS</span>
                     <span className={styles.userInfo}>{session.name || session.email}</span>
                     <SignOutButton />
-                </nav>
+                </header>
+                <NavLinks />
                 <main className={styles.main}>{children}</main>
                 <CartBadge />
             </CartProvider>

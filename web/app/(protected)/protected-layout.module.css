@@ -1,34 +1,45 @@
-.nav {
+/* Header band: full width, up to the top and both sides, only the bottom corners curved. */
+.band {
     display: flex;
     align-items: center;
-    gap: var(--space-lg);
-    padding: var(--space-md) var(--space-xl);
-    background: var(--color-surface);
-    border-bottom: 1px solid var(--color-border);
-}
-
-.navLinks {
-    display: flex;
     gap: var(--space-md);
-    flex: 1;
+    min-height: 60px;
+    padding: calc(var(--space-sm) + env(safe-area-inset-top)) max(var(--space-md), calc((100% - 72rem) / 2 + var(--space-md))) var(--space-sm);
+    background: var(--color-primary);
+    color: var(--color-on-primary);
+    border-radius: 0 0 24px 24px;
 }
 
-.navLink {
-    color: var(--color-text-muted);
-    font-weight: 500;
-}
-
-.navLink:hover {
-    color: var(--color-text);
+.brand {
+    font-size: 1.1rem;
+    font-weight: 700;
 }
 
 .userInfo {
-    color: var(--color-text-muted);
+    margin-left: auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: 0.9rem;
 }
 
 .main {
-    padding: var(--space-xl);
+    padding: var(--space-xl) var(--space-md);
     max-width: 72rem;
     margin: 0 auto;
+}
+
+@media (max-width: 640px) {
+    .main {
+        padding: var(--space-lg) var(--space-md);
+    }
+
+    .userInfo {
+        display: none;
+    }
+
+    .band > :last-child {
+        margin-left: auto;
+    }
 }
