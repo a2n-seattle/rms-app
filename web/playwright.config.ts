@@ -19,12 +19,18 @@ export default defineConfig({
     // leave state usable for the next spec.
     retries: 0,
     reporter: "list",
-    // Default 30s is too tight for these specs: several chain multiple
+    // Default 30s is too tight for these specs (the dashboard render in each login alone is ~13s): several chain multiple
     // expect.poll()s (each already given its own 15s budget for real,
     // eventually-consistent Scan-based reads against the deployed alpha
     // backend) within a single test, whose worst-case sum alone can exceed
     // 30s even when everything is working correctly.
-    timeout: 60000,
+    timeout: 120000,
+    // Every spec's login helper does `expect(page).toHaveURL(/\/dashboard/)`, and the URL only
+    // changes once the dashboard's server render finishes. That render is several sequential
+    // reads against 1 RCU tables and measured ~13s on 2026-12-06 (GH-410), far past the 5s
+    // default, which had failed every spec at login since August. 30s covers the render with
+    // headroom; the slow dashboard itself is tracked separately.
+    expect: { timeout: 30000 },
     // Warms the server with one real login before the timed suite starts, so whichever spec
     // happens to run first (workers:1 above) doesn't pay Next.js/Cognito cold-start cost
     // against its own short assertion timeouts. See GH-382.
