@@ -1,4 +1,5 @@
 import { ListOverdueItems } from "../../../src/api/ListOverdueItems"
+import { FETCH_WINDOW } from "../../../src/db/getUntilLimit"
 import { DBSeed, TestConstants } from "../../../__dev__/db/DBTestConstants"
 import { LocalDBClient } from "../../../__dev__/db/LocalDBClient"
 import { ItemsSchema } from "../../../src/db/Schemas"
@@ -94,7 +95,7 @@ test('will return no items when the borrower has no UserTable row yet', async ()
     })
 })
 
-test('will stop reading an item\'s schedules at the first overdue one instead of fanning out to all of them (GH-405)', async () => {
+test('will read an item\'s schedules one bounded window at a time, not a fan-out over every one (GH-405, windowed in GH-412)', async () => {
     const overdue = { id: "sched-a", borrower: TestConstants.BORROWER, itemIds: ["item-1"], startTime: 0, endTime: 1 }
     const seed: any = {
         main: {},
@@ -118,8 +119,10 @@ test('will stop reading an item\'s schedules at the first overdue one instead of
     const result = await api.execute({ borrower: TestConstants.BORROWER })
 
     expect(result.items.map((i) => i.id)).toEqual(["item-1"])
-    // user row + the item + only the first schedule (4 schedules exist; the old Promise.all read all 4)
-    expect(getSpy).toHaveBeenCalledTimes(3)
+    // user row + the item + the first window of schedules (all 4 fit in one FETCH_WINDOW here). The
+    // important bound is that a longer list stops after the window containing the first overdue
+    // schedule (see 'long schedule arrays' below), not that each read is strictly serial.
+    expect(getSpy).toHaveBeenCalledTimes(2 + 4)
 })
 
 test('will treat an item as not overdue when none of its schedules have ended, reading each schedule once (GH-405)', async () => {
@@ -143,4 +146,53 @@ test('will treat an item as not overdue when none of its schedules have ended, r
 
     await expect(api.execute({ borrower: TestConstants.BORROWER })).resolves.toEqual({ items: [], nextPageToken: undefined })
     expect(getSpy).toHaveBeenCalledTimes(4)
+})
+
+describe('long schedule arrays (GH-412)', () => {
+    function longScheduleSeed(overdueIndex: number | undefined, count: number): any {
+        const schedule: Record<string, any> = {}
+        const ids: string[] = []
+        for (let i = 0; i < count; i++) {
+            const id = `s${i}`
+            ids.push(id)
+            // far-future end times are not overdue; only `overdueIndex` ended in the past
+            schedule[id] = {
+                id, borrower: TestConstants.BORROWER, itemIds: ["chair"],
+                startTime: 0, endTime: i === overdueIndex ? 1 : 32503680000000
+            }
+        }
+        return {
+            main: {}, batch: {}, tags: {}, history: {}, transactions: {},
+            items: {
+                chair: { id: "chair", familyId: "f", name: "chair", notes: "", borrower: TestConstants.BORROWER, borrowTime: 0, returnTime: 0, history: [], schedule: ids }
+            },
+            schedule,
+            user: { [TestConstants.BORROWER]: { id: TestConstants.BORROWER, owned: [], reserved: [], borrowed: ["chair"], history: [] } }
+        }
+    }
+
+    test('finds an overdue schedule that sits beyond the first window of a 100-entry schedule list', async () => {
+        const api = new ListOverdueItems(new LocalDBClient(longScheduleSeed(95, 100)))
+
+        const result = await api.execute({ borrower: TestConstants.BORROWER })
+
+        expect(result.items.map((i) => i.id)).toEqual(["chair"])
+    })
+
+    test('does not list an item when none of its 100 schedules is overdue', async () => {
+        const api = new ListOverdueItems(new LocalDBClient(longScheduleSeed(undefined, 100)))
+
+        await expect(api.execute({ borrower: TestConstants.BORROWER })).resolves.toEqual({ items: [], nextPageToken: undefined })
+    })
+
+    test('stops reading further windows once a window contains an overdue schedule', async () => {
+        const dbClient = new LocalDBClient(longScheduleSeed(2, 100))
+        const getSpy = jest.spyOn(dbClient, 'get')
+        const api = new ListOverdueItems(dbClient)
+
+        await api.execute({ borrower: TestConstants.BORROWER })
+
+        const scheduleReads = getSpy.mock.calls.filter(([params]) => (params.Key as any).id?.startsWith('s')).length
+        expect(scheduleReads).toBe(FETCH_WINDOW) // first window only, not all 100
+    })
 })

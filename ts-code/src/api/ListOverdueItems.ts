@@ -1,5 +1,5 @@
 import { ItemsSchema, ScheduleSchema } from "../db/Schemas"
-import { getUntilLimit } from "../db/getUntilLimit"
+import { getUntilLimit, FETCH_WINDOW } from "../db/getUntilLimit"
 import { ItemTable } from "../db/ItemTable"
 import { UserTable } from "../db/UserTable"
 import { ScheduleTable } from "../db/ScheduleTable"
@@ -50,16 +50,19 @@ export class ListOverdueItems {
     }
 
     /**
-     * Checks an item's schedules one at a time and stops at the first overdue one. The old
-     * Promise.all over every schedule id fired one DynamoDB read per id at once, which on
-     * 1-RCU tables meant a burst of throttled reads for items with long schedule arrays (GH-405);
-     * most items are decided by their first schedule or two.
+     * Checks an item's schedules FETCH_WINDOW at a time and stops at the first window that has an
+     * overdue one. The old Promise.all over every schedule id fired one DynamoDB read per id at
+     * once, which on 1-RCU tables meant a burst of throttled reads for items with long schedule
+     * arrays (GH-405); one read at a time (GH-405's fix) was safe but slow for those same items
+     * (GH-412). A small window keeps both: bounded bursts, few round trips.
      */
     private async isOverdue(item: ItemsSchema): Promise<boolean> {
         const now: number = Date.now()
-        for (const scheduleId of item.schedule) {
-            const schedule: ScheduleSchema = await this.scheduleTable.get(scheduleId)
-            if (schedule && schedule.endTime < now) {
+        for (let i = 0; i < item.schedule.length; i += FETCH_WINDOW) {
+            const schedules: ScheduleSchema[] = await Promise.all(
+                item.schedule.slice(i, i + FETCH_WINDOW).map((id) => this.scheduleTable.get(id))
+            )
+            if (schedules.some((schedule) => schedule && schedule.endTime < now)) {
                 return true
             }
         }
