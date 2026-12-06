@@ -4,6 +4,7 @@ import { signInWithRedirect } from "aws-amplify/auth"
 import { Hub } from "aws-amplify/utils"
 import { useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
+import styles from "./login.module.css"
 
 export default function LoginPage() {
     const router = useRouter()
@@ -31,10 +32,14 @@ export default function LoginPage() {
     }, [router])
 
     return (
-        <div>
-            <h1>RMS</h1>
-            <button onClick={() => signInWithRedirect({ provider: "Google" })}>Sign in with Google</button>
-            {error && <p>{error}</p>}
-        </div>
+        <main className={styles.page}>
+            <div className={styles.card}>
+                <h1 className={styles.title}>RMS</h1>
+                <button className={styles.primary} onClick={() => signInWithRedirect({ provider: "Google" })}>
+                    Sign in with Google
+                </button>
+                {error && <p className={styles.error}>{error}</p>}
+            </div>
+        </main>
     )
 }

@@ -21,14 +21,14 @@
 }
 
 .itemLink:hover {
-    color: var(--color-primary);
+    color: var(--color-primary-text);
 }
 
 .conditionInput {
     width: 100%;
     padding: 0.4rem;
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-control);
     background: var(--color-surface);
     color: var(--color-text);
     font: inherit;
@@ -54,7 +54,7 @@
 .field input {
     padding: 0.5rem;
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-control);
     background: var(--color-surface);
     color: var(--color-text);
     font: inherit;

@@ -1,12 +1,79 @@
+/* Design tokens: jyau-life's design structure (pills, 40px controls, 14px cards,
+   header band) with the Resound Church palette. Light by default; dark follows
+   the OS setting. Everything else in web/ reads these variables only. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* Resound palette */
+  --resound-paper: #fdfdf8;
+  --resound-ink: #303431;
+  --resound-moss: #576663;
+  --resound-sage: #9aa8a2;
+  --resound-gold: #cec37d;
+
+  --color-bg: var(--resound-paper);
+  --color-surface: #ffffff;
+  --color-surface-2: #f1f2ec;
+  --color-border: #d3d8d2;
+  --color-text: var(--resound-ink);
+  --color-text-muted: var(--resound-moss);
+
+  /* primary = sage. Text on it is always --color-on-primary (ink, 5.3:1);
+     sage itself is only ever a fill/border, never text on paper (2.3:1). */
+  --color-primary: var(--resound-sage);
+  --color-primary-hover: #adbab4;
+  --color-on-primary: var(--resound-ink);
+  --color-primary-text: var(--resound-moss);
+  --color-focus: var(--resound-moss);
+  --color-gold: var(--resound-gold);
+  --color-on-gold: var(--resound-ink);
+
+  /* alerts: semantic colours, deliberately outside the brand palette */
+  --color-danger: #b23838;
+  --color-danger-fill: #ff8282;
+  --color-danger-hover: #ff9a9a;
+  --color-alert-bg: #fbf3d6;
+  --color-alert-border: var(--resound-gold);
+  --color-alert-overdue-bg: #fdecec;
+  --color-alert-overdue-border: #e3a3a3;
+  --color-success-bg: #e9f4ee;
+  --color-success-border: #a3cdb5;
+  --color-success-text: #1e5e3a;
+  --color-backdrop: rgba(48, 52, 49, 0.45);
+
+  --radius-control: 10px;
+  --radius-card: 14px;
+  --radius-pill: 999px;
+  --space-xs: 0.25rem;
+  --space-sm: 0.5rem;
+  --space-md: 1rem;
+  --space-lg: 1.5rem;
+  --space-xl: 2.5rem;
+  --control: 40px;
+  --font: ui-rounded, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+
+  color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --color-bg: var(--resound-ink);
+    --color-surface: #3a3f3c;
+    --color-surface-2: #444a46;
+    --color-border: #5a6460;
+    --color-text: var(--resound-paper);
+    --color-text-muted: #b4bfba;
+    --color-primary-hover: #adbab4;
+    --color-primary-text: #b4bfba;
+    --color-focus: var(--resound-sage);
+    --color-danger: #ff8282;
+    --color-danger-hover: #ff9a9a;
+    --color-alert-bg: #4a4421;
+    --color-alert-overdue-bg: #4d3333;
+    --color-alert-overdue-border: #8a4d4d;
+    --color-success-bg: #2f4a3b;
+    --color-success-border: #4f7d62;
+    --color-success-text: #9fe0b8;
+    --color-backdrop: rgba(0, 0, 0, 0.6);
+    color-scheme: dark;
   }
 }
 
@@ -24,9 +91,9 @@ body {
   min-height: 100%;
   display: flex;
   flex-direction: column;
-  color: var(--foreground);
-  background: var(--background);
-  font-family: Arial, Helvetica, sans-serif;
+  color: var(--color-text);
+  background: var(--color-bg);
+  font-family: var(--font);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -42,8 +109,63 @@ a {
   text-decoration: none;
 }
 
-@media (prefers-color-scheme: dark) {
-  html {
-    color-scheme: dark;
-  }
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* Base controls: ONE height (40px). Component modules (Button etc.) refine these. */
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: var(--color-text);
+}
+
+button {
+  min-height: var(--control);
+  padding: 0.5rem 1rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-2);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+input,
+select,
+textarea {
+  min-height: var(--control);
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  font-size: 0.9375rem;
+}
+
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  border-radius: var(--radius-pill);
+  padding-right: 2.25rem;
+  font-weight: 600;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 9l6 6 6-6' fill='none' stroke='%23576663' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 14px;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  min-height: 0;
+  padding: 0;
+  accent-color: var(--color-primary);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
