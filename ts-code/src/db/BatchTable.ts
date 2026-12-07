@@ -66,35 +66,20 @@ export class BatchTable {
             .then((entry: GetCommandOutput) => {
                 if (entry.Item !== undefined) {
                     const item: ItemsSchema = entry.Item as ItemsSchema
-                    const getMainParams: GetCommandInput = {
+                    const updateParams: UpdateCommandInput = {
                         TableName: MAIN_TABLE,
                         Key: {
                             "id": item.familyId
+                        },
+                        UpdateExpression: "SET #key = list_append(#key, :val)",
+                        ExpressionAttributeNames: {
+                            "#key": "batch"
+                        },
+                        ExpressionAttributeValues: {
+                            ":val": [batchName]
                         }
                     }
-                    return this.client.get(getMainParams)
-                        .then((mainOutput: GetCommandOutput) => {
-                            const main: MainSchema | undefined = mainOutput.Item as MainSchema | undefined
-                            // A main row written before `batch` existed has no such attribute, and
-                            // `list_append(#key, ...)` on a missing attribute fails with "The provided
-                            // expression refers to an attribute that does not exist in the item".
-                            // Initialise the list instead of appending to it (same as UserTable.addToList).
-                            const exists: boolean = main !== undefined && main.batch !== undefined
-                            const updateParams: UpdateCommandInput = {
-                                TableName: MAIN_TABLE,
-                                Key: {
-                                    "id": item.familyId
-                                },
-                                UpdateExpression: exists ? "SET #key = list_append(#key, :val)" : "SET #key = :val",
-                                ExpressionAttributeNames: {
-                                    "#key": "batch"
-                                },
-                                ExpressionAttributeValues: {
-                                    ":val": [batchName]
-                                }
-                            }
-                            return this.client.update(updateParams)
-                        })
+                    return this.client.update(updateParams)
                 } else {
                     throw new Error(`Unable to find id '${id}'`)
                 }
@@ -169,9 +154,8 @@ export class BatchTable {
                     throw Error(`Unable to find item family ${familyId}`)
                 }
 
-                const batches: string[] = main.batch ?? []
-                const idx: number = batches.indexOf(batchName)
-                if (idx < 0 || idx >= batches.length) {
+                const idx: number = main.batch.indexOf(batchName)
+                if (idx < 0 || idx >= main.batch.length) {
                     throw Error(`Unable to find batch ${batchName} in item`)
                 }
 
