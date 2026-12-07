@@ -10,6 +10,6 @@ export function defineListReservationsFunction(stack: Stack, tables: RmsTables):
         "ListReservations",
         "handlers/api/ListReservations.handler",
         tables,
-        ["schedule"]
+        ["schedule", "user"]
     )
 }

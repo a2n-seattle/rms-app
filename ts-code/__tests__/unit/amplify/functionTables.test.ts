@@ -57,6 +57,59 @@ describe("amplify function table lists", () => {
         }
     )
 
+    // GH-414: the user-table check above only covers one table and one way of reaching it. Every
+    // table class an API file imports needs its table declared (GetBorrowGroup used ScheduleTable
+    // but only declared "items"), and ScheduleTable.listByBorrower reads UserTable internally, so
+    // calling it needs "user" even though the API file never imports UserTable (ListReservations).
+    // TransactionsTable is the SMS-only flow's state and isn't deployed to these functions, so it
+    // is deliberately not checked.
+    const TABLE_BY_CLASS: Record<string, string> = {
+        ItemTable: "items",
+        MainTable: "main",
+        ScheduleTable: "schedule",
+        UserTable: "user",
+        HistoryTable: "history",
+        BatchTable: "batch",
+        TagTable: "tags",
+    }
+
+    function requiredTables(apiSource: string): string[] {
+        const required = Object.keys(TABLE_BY_CLASS)
+            .filter((cls) => new RegExp(`import\\s*\\{[^}]*\\b${cls}\\b[^}]*\\}\\s*from`).test(apiSource))
+            .map((cls) => TABLE_BY_CLASS[cls])
+        if (/\blistByBorrower\(/.test(apiSource)) {
+            required.push("user")
+        }
+        return [...new Set(required)]
+    }
+
+    test("requiredTables sees imports and the listByBorrower indirection", () => {
+        expect(requiredTables('import { ItemTable } from "../db/ItemTable"\nimport { ScheduleTable, ListByBorrowerResult } from "../db/ScheduleTable"'))
+            .toEqual(["items", "schedule"])
+        expect(requiredTables('import { ScheduleTable } from "../db/ScheduleTable"\nthis.scheduleTable.listByBorrower(b)'))
+            .toEqual(["schedule", "user"])
+        expect(requiredTables('import { TransactionsTable } from "../db/TransactionsTable"')).toEqual([])
+    })
+
+    test.each(FUNCTIONS.map((fn) => [fn.dir, fn] as const))(
+        "%s declares every table its API class needs",
+        (_dir, fn) => {
+            const apiFile = path.join(API_DIR, `${fn.handlerName}.ts`)
+            if (!fs.existsSync(apiFile)) return
+            const required = requiredTables(fs.readFileSync(apiFile, "utf8"))
+            expect(fn.tables).toEqual(expect.arrayContaining(required))
+        }
+    )
+
+    test.each([
+        ["get-borrow-group", ["items", "schedule"]],
+        ["list-reservations", ["schedule", "user"]],
+    ])("%s declares exactly the tables it reads (GH-414)", (dir, expected) => {
+        const fn = FUNCTIONS.find((f) => f.dir === dir)
+        expect(fn).toBeDefined()
+        expect([...fn!.tables].sort()).toEqual([...(expected as string[])].sort())
+    })
+
     // ListUpcomingReservations reaches UserTable only through
     // ScheduleTable.listByBorrower, which the import check above can't see.
     test.each([
