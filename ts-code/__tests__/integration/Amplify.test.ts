@@ -138,7 +138,7 @@ describe('Amplify Tests', () => {
                 tags: [TestConstants.TAG],
                 owner: TestConstants.OWNER,
                 notes: TestConstants.NOTES
-            })).toEqual(`Deleted a '${TestConstants.NAME}' from the inventory.`)
+            })).toEqual(`Deleted a '${TestConstants.DISPLAYNAME}' from the inventory.`)
         } finally {
             // Best-effort cleanup so a failed run doesn't leave test data in alpha.
             const cleanup = async (route: string, payload: object) => { try { await callApi(route, payload) } catch { /* already gone */ } }
