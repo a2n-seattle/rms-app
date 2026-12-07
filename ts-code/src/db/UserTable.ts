@@ -76,13 +76,18 @@ export class UserTable {
 
     private addToList(id: string, field: ListField, val: string): Promise<any> {
         return this.getOrCreate(id)
-            .then(() => {
+            .then((entry: UserSchema) => {
+                // A row written before a list field existed (e.g. `history`, added with GH-384) has no such
+                // attribute, and `list_append(#key, ...)` on a missing attribute fails with "The provided
+                // expression refers to an attribute that does not exist in the item" -- after BorrowItem has
+                // already changed the item. Initialise the list instead of appending to it.
+                const exists: boolean = entry[field] !== undefined
                 const params: UpdateCommandInput = {
                     TableName: USER_TABLE,
                     Key: {
                         "id": id
                     },
-                    UpdateExpression: "SET #key = list_append(#key, :val)",
+                    UpdateExpression: exists ? "SET #key = list_append(#key, :val)" : "SET #key = :val",
                     ExpressionAttributeNames: {
                         "#key": field
                     },
@@ -100,7 +105,7 @@ export class UserTable {
                 if (!entry) {
                     return
                 }
-                const idx: number = entry[field].indexOf(val)
+                const idx: number = (entry[field] ?? []).indexOf(val)
                 if (idx < 0) {
                     return
                 }
