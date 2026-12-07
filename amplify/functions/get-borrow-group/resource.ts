@@ -10,6 +10,6 @@ export function defineGetBorrowGroupFunction(stack: Stack, tables: RmsTables): F
         "GetBorrowGroup",
         "handlers/api/GetBorrowGroup.handler",
         tables,
-        ["items"]
+        ["items", "schedule"]
     )
 }
