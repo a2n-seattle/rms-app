@@ -1,7 +1,7 @@
 /**
  * Test Backend Code
  */
-const { runJest } = require("./backend-jest-runner")
+const { exec } = require("child_process")
 
 const MASTER_PATH = __dirname
 
@@ -13,7 +13,7 @@ const STORAGE_HISTORY_NAME="history"
 const STORAGE_TRANSACTIONS_NAME="transactions"
 
 // Compile Typescript
-runJest("jest --json --outputFile=report.json --colors",
+exec("jest --json --outputFile=report.json --colors",
     {
         cwd: MASTER_PATH,
         env: {
@@ -24,6 +24,18 @@ runJest("jest --json --outputFile=report.json --colors",
             STORAGE_TAGS_NAME,
             STORAGE_HISTORY_NAME,
             STORAGE_TRANSACTIONS_NAME
+        }
+    },
+    (error, stdout, stderr) => {
+        if (stderr) {
+            console.error(`stderr: ${stderr}`);
+        }
+        if (stdout) {
+            console.log(`stdout: ${stdout}`);
+        }
+        if (error) {
+            console.error(`exec error: ${error}`);
+            return;
         }
     }
 )
