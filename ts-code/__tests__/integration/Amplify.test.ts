@@ -1,23 +1,33 @@
 import { Amplify } from 'aws-amplify'
-import { AuthSession, fetchAuthSession, signIn, SignInOutput, signOut } from 'aws-amplify/auth';
+import { AuthSession, fetchAuthSession, signIn, signUp, SignInOutput, signOut } from 'aws-amplify/auth';
 import { InvokeCommandOutput, Lambda } from '@aws-sdk/client-lambda';
 import { TestConstants, TestTimestamps } from "../../__dev__/db/DBTestConstants"
-const amplifyOutputs = require('../../../amplify_outputs.json')
+const amplifyOutputs = require('../../../../amplify_outputs.json')
 
 const ENV_SUFFIX = '-alpha'
 
-// A pre-confirmed Cognito user. signUp can't be used here: it creates an
-// UNCONFIRMED user and the pool has no auto-confirm, so signIn would fail.
-// Locally, export the same RMS_TEST_USER_* values the e2e suite uses.
-const TEST_USER_EMAIL = process.env.RMS_TEST_USER_EMAIL
-const TEST_USER_PASSWORD = process.env.RMS_TEST_USER_PASSWORD
-
 describe('Amplify Tests', () => {
-    beforeAll(() => {
-        if (!TEST_USER_EMAIL || !TEST_USER_PASSWORD) {
-            throw new Error('RMS_TEST_USER_EMAIL and RMS_TEST_USER_PASSWORD must be set to a confirmed alpha Cognito user')
-        }
+    beforeAll(async () => {
         Amplify.configure(amplifyOutputs)
+
+        // The Gen 2 Cognito pool starts with no users, unlike Gen 1's
+        // preserved pool, so ensure the test user exists on every run.
+        // Ignore "already exists" so repeat runs against the same pool
+        // don't fail the suite.
+        try {
+            await signUp({
+                username: TestConstants.EMAIL,
+                password: TestConstants.PASSWORD,
+                options: { userAttributes: {
+                    email: TestConstants.EMAIL,
+                    name: TestConstants.OWNER
+                } }
+            })
+        } catch (error) {
+            if (!(error instanceof Error) || error.name !== 'UsernameExistsException') {
+                throw error
+            }
+        }
     })
 
     /**
@@ -26,8 +36,8 @@ describe('Amplify Tests', () => {
     test('will sign in when api is called', async () => {
         await expect(
             signIn({
-                username: TEST_USER_EMAIL,
-                password: TEST_USER_PASSWORD
+                username: TestConstants.EMAIL,
+                password: TestConstants.PASSWORD
             }).then((signInOutput : SignInOutput) => signInOutput.isSignedIn)
         ).resolves.toEqual(true)
     }, 100000)
