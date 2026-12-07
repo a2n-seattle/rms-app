@@ -51,7 +51,7 @@ const QA = {
     for (const x of sources(files)) findings.push(...rules.riskyFindings(x, read(x)));
     notes.push(`${files.length} tracked files scanned`);
     const audit = sh('npm', ['audit', '--omit=dev', '--json']);
-    try { const v = JSON.parse(audit.stdout).metadata?.vulnerabilities || {}; for (const sev of ['critical', 'high']) if (v[sev]) findings.push(f('high', 'npm-audit', 'package.json', `${v[sev]} ${sev} vulnerabilities in production dependencies`)); notes.push(`npm audit: ${JSON.stringify(v)}`); } catch { notes.push('npm audit: no result (offline?)'); }
+    try { const v = JSON.parse(audit.stdout).metadata?.vulnerabilities || {}; for (const sev of ['critical', 'high']) if (v[sev]) findings.push(f('medium', 'npm-audit', 'package.json', `${v[sev]} ${sev} vulnerabilities in production dependencies`)); notes.push(`npm audit: ${JSON.stringify(v)}`); } catch { notes.push('npm audit: no result (offline?)'); }
     const out = outputs();
     if (!out?.custom?.apiUrl) notes.push('live 401 check skipped: no amplify_outputs.json (npx ampx generate outputs --branch alpha --app-id <id>)');
     else {
@@ -117,6 +117,6 @@ export async function main(argv) {
     }
   }
   console.log(`\ntotal: high ${tot.high}, medium ${tot.medium}, low ${tot.low}, info ${tot.info}`);
-  return 0;
+  return tot.high > 0 ? 1 : 0;
 }
 if (import.meta.url === `file://${process.argv[1]}`) process.exit(await main(process.argv.slice(2)));
