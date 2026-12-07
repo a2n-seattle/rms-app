@@ -96,6 +96,10 @@ amplify/
 - `npm run test:integ` — integration tests against the deployed `alpha` environment (`backend-integ-test.js`).
 - `npm run test` — full suite (`backend-test.js`).
 
+### QA scripts (GH-420)
+
+- `npm run build && npm run qa` (or `node scripts/qa/run.mjs --only quality,consistency,security,docs,tests,performance,visual [--all] [--json]`) — ports of jyau-life's 7 QA scripts, re-aimed at this repo. Deterministic, no model calls, read-only against the repo; it never writes to `alpha` (the live checks only POST list routes and unauthenticated calls). The rules are pure TypeScript in `ts-code/__dev__/qa/rules.ts` (unit-tested in `ts-code/__tests__/unit/qa/`); `scripts/qa/run.mjs` reads files and calls them. **quality**: `tsc --noEmit` for `amplify/` and `web/`, duplicate blocks, big files. **consistency**: every `handlers/api/X.ts` has an `api/X.ts`, an `amplify/functions/<kebab>/resource.ts` and an API route. **security**: secret scan, risky patterns, `npm audit`, every route 401 without a token (needs `amplify_outputs.json`). **docs**: backtick paths and `npm run` names in the READMEs/CLAUDE.md that do not exist. **tests**: `.only`/skipped tests, sources with no mirrored unit test. **performance**: p95 of the list routes on `alpha` (needs `RMS_TEST_USER_*`; budget `QA_PERF_BUDGET_MS`, default 3000). **visual**: the Playwright suite, opt-in with `--visual`.
+
 ### CI/CD
 
 - `.github/workflows/backend-ci.yml` — PRs to `alpha`: build + `test:unit`, 80% coverage gate, plus a `tsc --noEmit -p amplify/tsconfig.json` typecheck step for the CDK code.

@@ -7,6 +7,7 @@
     "test": "node backend-test.js",
     "test:unit": "node backend-unit-test.js",
     "test:integ": "node backend-integ-test.js",
+    "qa": "node scripts/qa/run.mjs",
     "start": "expo start -c",
     "android": "expo start -c --android",
     "ios": "expo start -c --ios",
