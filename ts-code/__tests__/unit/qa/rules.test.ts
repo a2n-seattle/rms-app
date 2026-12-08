@@ -36,7 +36,7 @@ describe("security", () => {
 
 describe("tests", () => {
     test(".only is high, skip/todo are low", () => {
-        const f = skipFindings("a.test.ts", "test.only('a', f)\nit.skip('b', f)\nxit('c', f)")
+        const f = skipFindings("a.test.ts", "test" + ".only('a', f)\nit.skip('b', f)\nxit('c', f)")
         expect(f.map((x) => [x.sev, x.rule])).toEqual([["high", "only"], ["low", "skipped-test"], ["low", "skipped-test"]])
         expect(skipFindings("a.test.ts", "test('a', f)")).toEqual([])
     })
