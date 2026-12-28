@@ -1,0 +1,36 @@
+# rms-app dev loop: reference
+
+The skill (`.claude/skills/dev-loop/SKILL.md`) is the short loop; this is the long form. The root `CLAUDE.md` ("GitHub issue pipeline", "Dev manager") is the source of truth for branching, testing and CI policy.
+
+## Own machinery (it runs with jyau-life and the Mac worker off)
+- `scripts/dev/tick.mjs`: one line, exit 0 only for `WORK: build <N>`. Others: `PAUSED`, `IDLE`, `WAITING <reason>: <detail> (next build #N)`, `DENIED <reason>: <detail> (next build #N)`. An unreadable approved-issue list prints `WORK` (a failure never hides work).
+- `scripts/dev/governor.mjs`: `check`, `slots`, `can-start <N> [--dry]` (claims the slot on `start`), `done [<N>]`. Rules in `ts-code/__dev__/devloop/governor.ts`.
+  - Pause: `~/.claude/rms-dev-loop.pause` (own file; always wins).
+  - Pace: usage from `~/.claude/jyau-usage.json`; 5-hour ceiling 90%; the week allowance rises 3% per Pacific working hour 08-13, Mon-Fri. A missing or stale usage file means no limit.
+  - Slots: `RMS_DEV_SLOTS` (default 1). Shared budget: live entries of `~/.claude/dev-grants.json` (read only, ignored when missing, bad or older than 6 h) count against `DEV_BUILDER_BUDGET` (default 3).
+  - Own state: `~/.claude/rms-dev/slots.json`. Nothing writes `dev-grants.json`, `dev-managers` or `manager-inbox`.
+- Hooks (`.claude/settings.json`, scripts in `scripts/dev/hooks/`): builder grant (a `builder` launch needs a slot held for its issue; `auto-merge.off` is never written by Claude), trim output, compact context, syntax check. Agents (`.claude/agents/`): `builder` (sonnet), `lookup` and `waiter` (haiku, read-only).
+
+## Order of one issue
+1. Tick says `WORK: build <N>`. 2. Read the inbox, stop stale tasks. 3. Check approval and block labels. 4. `can-start <N>`, builder in worktree `~/Documents/rms-app-wt/issue-<N>`, branch `GH-<PR>/yauj/v<k>` from `origin/alpha`. 5. `one-pr.mjs <N>`, PR, `pr-checks.mjs`, `governor.mjs done <N>`. 6. Merge (routine: `auto-merge.mjs`; significant: Jeremy). 7. `post-merge-check.mjs`. 8. Close the issue on a pass.
+
+## One PR per issue (jyau-life #943)
+`one-pr.mjs <N> [--pr <M>]` lists every open or merged PR (other than `M`) whose body names `Refs|Closes|Fixes|Resolves #N`; exit 1 means a second PR is refused. Closed (unmerged) PRs and revert PRs (`revert-<m>`) do not count. Extra work becomes a sub-issue of an `epic`.
+
+## Post-merge marker
+After a verdict the check posts one comment ending `<!-- post-merge:v1 pr=<M> state=pass|fail -->` on the issue (or the PR when it names no issue). A re-run finds the marker and posts nothing; a run that could not be checked (exit 3) posts nothing and never reverts. Rule: `postMergeComment` and `hasPostMergeMarker` in `ts-code/__dev__/devloop/rules.ts`.
+
+## Board inbox
+Jeremy's board actions arrive as files in `~/.claude/manager-inbox/`. Read the ones whose `repo` is rms-app and act on them as if he had said it in the chat: `pr.hold` needs only a note, `pr.rollback` means run the revert flow (reason on the issue). This repo only reads the folder and never writes or deletes there.
+
+## Stale tasks
+Before starting work, list your own tasks and stop each one whose issue is closed or whose PR is merged (a finished builder, a leftover monitor or waiter). Report one line: `stopped N stale tasks: <ids>`. Only tasks this session started; anything that cannot be shown finished stays.
+
+## Epics close themselves (jyau-life #521)
+An `epic` is never built. When ALL its sub-issues (GitHub sub-issues, else the `#N` task-list lines of its body) are closed, none still `needs-manual-test` (and the epic itself is not), at least one was built (children closed "not planned" are listed as not built) and the epic has no `needs-human`/`blocked`/`hold`, close it with a comment ending `<!-- issue-ship:v1 -->` and set its task `shipped`. `node ~/Documents/jyau-life/scripts/idle-check.mjs --tasks` does this with `GITHUB_REPO=a2n-seattle/rms-app`; rule: `~/Documents/jyau-life/scripts/lib/epic-close.mjs`.
+
+## Waiting and waking
+`WAITING` and `DENIED` end the turn with no `ScheduleWakeup`: the Mac worker (or a plain `/loop`'s own pacing) wakes the session. Merges, a board action in the inbox, or a finished builder wake it too.
+
+## Audit
+`node ~/Documents/jyau-life/scripts/manager-audit.mjs rms-app` must print nothing. The checks: a tick step, the shared `dev-grants.json` read, `can-start`, `done`, the builder-grant, trim-output and compact-context hooks, the three agents, the inbox, stale tasks, the post-merge step, one PR per issue.

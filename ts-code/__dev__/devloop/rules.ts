@@ -118,3 +118,36 @@ export function revertScope(prFiles: string[], revertFiles: string[]): { ok: boo
 export function revertNames(m: number): { branch: string; title: string } {
     return { branch: `revert-${m}`, title: `Revert #${m} (failed post-merge deploy)` }
 }
+
+/** The marker that ends the one comment a post-merge check leaves on the issue per merged PR (issue GH-430). */
+export const POST_MERGE_MARK = "<!-- post-merge:v1"
+
+/** The comment for a post-merge result, or null when nothing ran to a verdict (could-not-run and pending post nothing, exit 3). */
+export function postMergeComment(pr: number, sha: string, state: RunState | "pending"): string | null {
+    if (state !== "pass" && state !== "fail") return null
+    const what = state === "pass" ? "deploy and `test:integ` passed" : "deploy or `test:integ` FAILED"
+    return `Post-merge check of #${pr} (${sha.slice(0, 7)}): ${what}.\n\n${POST_MERGE_MARK} pr=${pr} state=${state} -->`
+}
+
+/** True when one of the issue's comments already carries the marker of this merged PR (so a re-run posts nothing). */
+export function hasPostMergeMarker(comments: string[], pr: number): boolean {
+    return comments.some((c) => c.includes(`${POST_MERGE_MARK} pr=${pr} `))
+}
+
+export interface PrRef {
+    number: number
+    head: string
+    body: string
+    state: string // OPEN, MERGED, CLOSED
+}
+
+/** `Refs #N` / `Closes #N` / `Fixes #N` lines of a PR body name the issues it belongs to. */
+const NAMES_ISSUE = (body: string, n: number): boolean => new RegExp(`\\b(?:refs|closes|fixes|resolves)\\s+#${n}\\b`, "i").test(body || "")
+
+/**
+ * One PR per issue (jyau-life #943): the open or merged PRs, other than `self`, that already belong to issue `n`.
+ * A closed (unmerged) PR does not count, nor does a revert PR (`revert-<m>`): the revert flow is the one exception.
+ */
+export function onePrConflicts(n: number, prs: PrRef[], self: number | null = null): PrRef[] {
+    return prs.filter((p) => p.number !== self && (p.state === "OPEN" || p.state === "MERGED") && !/^revert-\d+$/.test(p.head) && NAMES_ISSUE(p.body, n))
+}
