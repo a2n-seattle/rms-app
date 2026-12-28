@@ -19,6 +19,12 @@ export function rules() {
   return require(f)
 }
 
+export function governorRules() {
+  const f = path.join(root, 'ts-output', '__dev__', 'devloop', 'governor.js')
+  if (!fs.existsSync(f)) { console.error('run `npm run build` first (the governor rules are compiled to ts-output/)'); process.exit(2) }
+  return require(f)
+}
+
 export const gh = (args, opts = {}) => execFileSync('gh', args, { encoding: 'utf8', ...opts })
 export const ghJson = (args) => JSON.parse(gh(args))
 
