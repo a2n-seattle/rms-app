@@ -6,7 +6,7 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import { BASE, REPO, gh, ghJson, lifeTask, refsIssue, rules } from './lib.mjs'
 
-const { runState, postMergeAction, revertScope, revertNames } = rules()
+const { runState, postMergeAction, revertScope, revertNames, postMergeComment, hasPostMergeMarker } = rules()
 const pr = Number(process.argv[2]), afterRevert = process.argv.includes('--after-revert'), waitS = Number(process.argv[process.argv.indexOf('--wait-s') + 1]) || 2400
 if (!pr) { console.error('usage: post-merge-check.mjs <pr> [--after-revert] [--wait-s N]'); process.exit(2) }
 
@@ -24,6 +24,10 @@ while (state === 'pending' && Date.now() < end) {
 if (state === 'pending') state = 'could-not-run'
 const act = postMergeAction(state, afterRevert)
 console.log(JSON.stringify({ pr, sha, state, action: act }))
+// Once per merged PR: one marker comment with the verdict (nothing for could-not-run); a re-run finds the marker and posts nothing.
+const target = String(n || pr)
+const marker = postMergeComment(pr, sha, state)
+if (marker && !hasPostMergeMarker(ghJson(['issue', 'view', target, '--repo', REPO, '--json', 'comments']).comments.map((c) => c.body), pr)) gh(['issue', 'comment', target, '--repo', REPO, '--body', marker])
 const alert = async (text) => { if (n) await lifeTask(n, 'rolled-back', text); gh(['issue', 'comment', String(n || pr), '--repo', REPO, '--body', `${text}\n\n<!-- issue-progress:v1 -->`]) }
 
 if (act === 'close') { if (n) await lifeTask(n, 'done', `PR #${pr} deployed and test:integ passed`); process.exit(0) }

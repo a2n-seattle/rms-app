@@ -125,3 +125,48 @@ describe("post-merge", () => {
         expect(OWN_BRANCH.test(n.branch)).toBe(false)
     })
 })
+
+import { POST_MERGE_MARK, hasPostMergeMarker, onePrConflicts, postMergeComment } from "../../../__dev__/devloop/rules"
+
+describe("postMergeComment / hasPostMergeMarker", () => {
+    it("words a pass and a fail, each ending with the marker of that PR", () => {
+        const pass = postMergeComment(431, "c0c6e9dc1d06", "pass") as string
+        expect(pass).toContain("Post-merge check of #431 (c0c6e9d): deploy and `test:integ` passed.")
+        expect(pass.endsWith(`${POST_MERGE_MARK} pr=431 state=pass -->`)).toBe(true)
+        const fail = postMergeComment(432, "133d7ce9fa", "fail") as string
+        expect(fail).toContain("deploy or `test:integ` FAILED")
+        expect(fail.endsWith(`${POST_MERGE_MARK} pr=432 state=fail -->`)).toBe(true)
+    })
+    it("posts nothing when no verdict was reached", () => {
+        expect(postMergeComment(431, "abc", "could-not-run")).toBeNull()
+        expect(postMergeComment(431, "abc", "pending")).toBeNull()
+    })
+    it("is idempotent per merged PR: only the same PR's marker counts", () => {
+        const c = postMergeComment(431, "abcdef0", "pass") as string
+        expect(hasPostMergeMarker(["hello", c], 431)).toBe(true)
+        expect(hasPostMergeMarker([c], 43)).toBe(false)
+        expect(hasPostMergeMarker([c], 4310)).toBe(false)
+        expect(hasPostMergeMarker([], 431)).toBe(false)
+    })
+})
+
+describe("onePrConflicts (one PR per issue)", () => {
+    const pr = (number: number, state: string, body: string, head = `GH-${number}/yauj/v1`) => ({ number, head, body, state })
+    it("finds an open or merged PR that already refs the issue", () => {
+        const prs = [pr(10, "OPEN", "x\n\nRefs #5"), pr(11, "MERGED", "Closes #5"), pr(12, "OPEN", "Refs #6")]
+        expect(onePrConflicts(5, prs).map((p) => p.number)).toEqual([10, 11])
+    })
+    it("ignores the PR itself, closed PRs, revert PRs and other issues (#5 is not #50)", () => {
+        const prs = [
+            pr(10, "OPEN", "Refs #5"),
+            pr(13, "CLOSED", "Refs #5"),
+            pr(14, "MERGED", "Refs #5", "revert-10"),
+            pr(15, "OPEN", "Refs #50"),
+        ]
+        expect(onePrConflicts(5, prs, 10)).toEqual([])
+        expect(onePrConflicts(5, prs).map((p) => p.number)).toEqual([10])
+    })
+    it("matches the keyword case-insensitively and tolerates an empty body", () => {
+        expect(onePrConflicts(7, [pr(20, "OPEN", "REFS #7"), pr(21, "OPEN", "")]).map((p) => p.number)).toEqual([20])
+    })
+})
