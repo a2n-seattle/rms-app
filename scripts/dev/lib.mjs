@@ -19,9 +19,12 @@ export function rules() {
   return require(f)
 }
 
-export function governorRules() {
-  const f = path.join(root, 'ts-output', '__dev__', 'devloop', 'governor.js')
-  if (!fs.existsSync(f)) { console.error('run `npm run build` first (the governor rules are compiled to ts-output/)'); process.exit(2) }
+export function governorRules(name = 'governor', { exit = true } = {}) {
+  const f = path.join(root, 'ts-output', '__dev__', 'devloop', `${name}.js`)
+  if (!fs.existsSync(f)) {
+    if (!exit) throw new Error('run `npm run build` first (the governor rules are compiled to ts-output/)')
+    console.error('run `npm run build` first (the governor rules are compiled to ts-output/)'); process.exit(2)
+  }
   return require(f)
 }
 
