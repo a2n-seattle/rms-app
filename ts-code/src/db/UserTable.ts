@@ -2,6 +2,8 @@ import { USER_TABLE, UserSchema } from "./Schemas"
 import { DBClient } from "../injection/db/DBClient"
 import { GetCommandInput, GetCommandOutput, PutCommandInput, UpdateCommandInput } from "@aws-sdk/lib-dynamodb"
 
+const MAX_REMOVE_ATTEMPTS: number = 5
+
 type ListField = "owned" | "reserved" | "borrowed" | "history"
 
 /**
@@ -34,12 +36,13 @@ export class UserTable {
             })
     }
 
-    public get(id: string): Promise<UserSchema> {
+    public get(id: string, consistentRead: boolean = false): Promise<UserSchema> {
         const params: GetCommandInput = {
             TableName: USER_TABLE,
             Key: {
                 "id": id
-            }
+            },
+            ...(consistentRead ? { ConsistentRead: true } : {})
         }
         return this.client.get(params)
             .then((output: GetCommandOutput) => output.Item as UserSchema)
@@ -77,6 +80,12 @@ export class UserTable {
     private addToList(id: string, field: ListField, val: string): Promise<any> {
         return this.getOrCreate(id)
             .then((entry: UserSchema) => {
+                // owned/reserved/borrowed are indexes of ids, not logs: a repeated add (e.g. a retried
+                // borrow) must not leave a duplicate behind, since one removal only clears one copy
+                // (GH-435). `history` is an append-only audit log, so it keeps every entry.
+                if (field !== "history" && (entry[field] ?? []).includes(val)) {
+                    return
+                }
                 // A row written before a list field existed (e.g. `history`, added with GH-384) has no such
                 // attribute, and `list_append(#key, ...)` on a missing attribute fails with "The provided
                 // expression refers to an attribute that does not exist in the item" -- after BorrowItem has
@@ -99,27 +108,44 @@ export class UserTable {
             })
     }
 
-    private removeFromList(id: string, field: ListField, val: string): Promise<any> {
-        return this.get(id)
-            .then((entry: UserSchema) => {
-                if (!entry) {
-                    return
+    /**
+     * Removes every occurrence of `val` from the list (GH-435). Each removal is conditional on the
+     * entry at the read index still being `val`: ReturnItem removes several ids concurrently, so an
+     * index read a moment ago can already point at a different entry, and an unconditional
+     * `REMOVE #key[idx]` would drop the wrong one and leave the real id behind. On a failed
+     * condition we re-read and try again, a bounded number of times.
+     */
+    private async removeFromList(id: string, field: ListField, val: string): Promise<any> {
+        let failures: number = 0
+        for (;;) {
+            // strongly consistent: a stale read after our own removal would look like a shifted index
+            const entry: UserSchema = await this.get(id, true)
+            const idx: number = (entry?.[field] ?? []).indexOf(val)
+            if (idx < 0) {
+                return undefined
+            }
+            const params: UpdateCommandInput = {
+                TableName: USER_TABLE,
+                Key: {
+                    "id": id
+                },
+                UpdateExpression: `REMOVE #key[${idx}]`,
+                ConditionExpression: `#key[${idx}] = :val`,
+                ExpressionAttributeNames: {
+                    "#key": field
+                },
+                ExpressionAttributeValues: {
+                    ":val": val
                 }
-                const idx: number = (entry[field] ?? []).indexOf(val)
-                if (idx < 0) {
-                    return
+            }
+            try {
+                await this.client.update(params)
+                // loop again: the id may appear more than once
+            } catch (error) {
+                if ((error as Error).name !== "ConditionalCheckFailedException" || ++failures >= MAX_REMOVE_ATTEMPTS) {
+                    throw error
                 }
-                const params: UpdateCommandInput = {
-                    TableName: USER_TABLE,
-                    Key: {
-                        "id": id
-                    },
-                    UpdateExpression: `REMOVE #key[${idx}]`,
-                    ExpressionAttributeNames: {
-                        "#key": field
-                    }
-                }
-                return this.client.update(params)
-            })
+            }
+        }
     }
 }
