@@ -4,15 +4,27 @@
 // exit 0 = passed (the issue may be closed), 1 = failed (a revert PR is made and merged, the issue gets needs-human, an alert goes out; after a failed
 // re-check of the revert: stop and tell Jeremy), 3 = COULD NOT RUN (never a revert). The revert undoes only the merged PR's own commit and is refused otherwise.
 import { setTimeout as sleep } from 'node:timers/promises'
-import { BASE, REPO, gh, ghJson, lifeTask, refsIssue, rules } from './lib.mjs'
+import { BASE, REPO, gh, ghJson, lifeTask, refsIssue, rules, syncMainClone } from './lib.mjs'
 
-const { runState, postMergeAction, revertScope, revertNames, postMergeComment, hasPostMergeMarker } = rules()
+const { needsRebuild, runState, postMergeAction, revertScope, revertNames, postMergeComment, hasPostMergeMarker } = rules()
 const pr = Number(process.argv[2]), afterRevert = process.argv.includes('--after-revert'), waitS = Number(process.argv[process.argv.indexOf('--wait-s') + 1]) || 2400
 if (!pr) { console.error('usage: post-merge-check.mjs <pr> [--after-revert] [--wait-s N]'); process.exit(2) }
 
 const v = ghJson(['pr', 'view', String(pr), '--repo', REPO, '--json', 'mergeCommit,body,files,title'])
 const sha = v.mergeCommit?.oid, n = refsIssue(v.body)
 if (!sha) { console.log('PR is not merged'); process.exit(3) }
+// Fast-forward the main clone first (best effort), and rebuild ts-output/ when the pull touched ts-code/ or package*.json. Never npm install.
+{
+  const sync = syncMainClone(pr)
+  if (sync.status === 'pulled' && sync.from && sync.to) {
+    try {
+      const { execFileSync: ex } = await import('node:child_process')
+      const clone = process.env.DEV_MAIN_CLONE || `${process.env.HOME}/Documents/rms-app`
+      const files = ex('git', ['diff', '--name-only', `${sync.from}..${sync.to}`], { cwd: clone, encoding: 'utf8' }).split('\n').filter(Boolean)
+      if (needsRebuild(files)) { ex('npm', ['run', 'build'], { cwd: clone, stdio: 'ignore' }); console.log('main clone rebuilt (ts-output/)') }
+    } catch (e) { console.log(`main clone rebuild skipped (${String(e.message || e).split('\n')[0]})`) }
+  }
+}
 const start = Date.now(), end = start + waitS * 1000
 let state = 'pending'
 while (state === 'pending' && Date.now() < end) {

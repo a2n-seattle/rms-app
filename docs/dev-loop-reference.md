@@ -18,7 +18,7 @@ The skill (`.claude/skills/dev-loop/SKILL.md`) is the short loop; this is the lo
 `one-pr.mjs <N> [--pr <M>]` lists every open or merged PR (other than `M`) whose body names `Refs|Closes|Fixes|Resolves #N`; exit 1 means a second PR is refused. Closed (unmerged) PRs and revert PRs (`revert-<m>`) do not count. Extra work becomes a sub-issue of an `epic`.
 
 ## Post-merge marker
-After a verdict the check posts one comment ending `<!-- post-merge:v1 pr=<M> state=pass|fail -->` on the issue (or the PR when it names no issue). A re-run finds the marker and posts nothing; a run that could not be checked (exit 3) posts nothing and never reverts. Rule: `postMergeComment` and `hasPostMergeMarker` in `ts-code/__dev__/devloop/rules.ts`.
+After a verdict the check posts one comment ending `<!-- post-merge:v1 pr=<M> state=pass|fail -->` on the issue (or the PR when it names no issue). Before the watch it also fast-forwards the main clone (`syncMainClone` in `scripts/dev/lib.mjs`, best effort, never changes an exit code) and runs `npm run build` there when the pull touched `ts-code/` or `package*.json` (`needsRebuild`, `parseSyncResult` in the rules). A re-run finds the marker and posts nothing; a run that could not be checked (exit 3) posts nothing and never reverts. Rule: `postMergeComment` and `hasPostMergeMarker` in `ts-code/__dev__/devloop/rules.ts`.
 
 ## Board inbox
 Jeremy's board actions arrive as files in `~/.claude/manager-inbox/`. Read the ones whose `repo` is rms-app and act on them as if he had said it in the chat: `pr.hold` needs only a note, `pr.rollback` means run the revert flow (reason on the issue). This repo only reads the folder and never writes or deletes there.

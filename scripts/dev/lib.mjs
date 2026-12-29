@@ -45,3 +45,19 @@ export async function lifeTask(n, state, line, env = process.env, fetchFn = fetc
 
 // The issue a PR names: `Refs #N` (never `Closes`).
 export const refsIssue = (body) => Number(/\bRefs\s+#(\d+)/i.exec(body || '')?.[1]) || null
+
+// Best effort: fast-forward the main clone through jyau-life's sync-clone (issue GH-440). Never throws, never changes an exit code.
+export function syncMainClone(pr, env = process.env, run = execFileSync) {
+  const { parseSyncResult } = rules()
+  const script = env.DEV_SYNC_CLONE || path.join(os.homedir(), 'Documents', 'jyau-life', 'scripts', 'sync-clone.mjs')
+  try {
+    if (!fs.existsSync(script)) throw new Error('sync-clone.mjs not found')
+    const out = run('node', [script, '--manager', 'rms-app', '--pr', String(pr), '--json'], { encoding: 'utf8', timeout: 60000 })
+    const r = parseSyncResult(out)
+    console.log(`sync-clone: ${r.status}${r.reason ? ` (${r.reason})` : ''}`)
+    return r
+  } catch (e) {
+    console.log(`sync-clone: skipped (${String(e.message || e).split('\n')[0]})`)
+    return { status: 'skipped', reason: 'sync-clone failed' }
+  }
+}
