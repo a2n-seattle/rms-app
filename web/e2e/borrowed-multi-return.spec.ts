@@ -41,7 +41,7 @@ test("select a borrowed row on the dashboard, return it with a condition note vi
 
         // ListMyBorrowedItems scans+filters, eventually consistent -- poll rather than
         // assert once (same caveat as other specs in this suite).
-        const row = page.locator("tr", { has: page.getByRole("link", { name: /^E2E Test/ }) })
+        const row = page.locator("tr", { has: page.getByRole("link", { name: /^E2E Test/ }) }).first()
         await expect
             .poll(
                 async () => {

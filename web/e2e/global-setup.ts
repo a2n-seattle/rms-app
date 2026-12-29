@@ -1,4 +1,5 @@
 import { chromium } from "@playwright/test"
+import { resetE2EFixture } from "./reset"
 
 /**
  * Runs once before any spec. `workers: 1` in playwright.config.ts means all specs share one
@@ -14,6 +15,9 @@ export default async function globalSetup(): Promise<void> {
     if (!email || !password) {
         return
     }
+    // Best-effort sweep of leftover "E2E Batch"/"E2E CRUD Family" rows from earlier failed
+    // runs (GH-458) before the timed suite starts.
+    await resetE2EFixture({ sweep: true }).catch((error) => console.warn("e2e global-setup sweep did not complete:", error))
     const baseURL = process.env.RMS_WEB_BASE_URL ?? "http://localhost:3000"
 
     const browser = await chromium.launch()

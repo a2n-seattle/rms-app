@@ -95,7 +95,7 @@ test("reserve, see upcoming alert, borrow from it, see it under Currently Borrow
             .poll(
                 async () => {
                     await page.goto("/dashboard?tab=borrowed")
-                    return page.locator(`a[href="/items/${encodeURIComponent(TEST_ITEM_ID!)}"]`).isVisible()
+                    return page.locator(`a[href="/items/${encodeURIComponent(TEST_ITEM_ID!)}"]`).first().isVisible()
                 },
                 { timeout: 15000, intervals: [2000] }
             )

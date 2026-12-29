@@ -1,4 +1,5 @@
 import { test, expect } from "./fixtures"
+import { waitVisible } from "./cleanup"
 
 /**
  * Item/sub-item CRUD (GH-363): login -> create a new item (family + first
@@ -58,7 +59,7 @@ test("create, edit, and delete an item and its sub-items", async ({ page }) => {
     const familyId = decodeURIComponent(match[1])
 
     try {
-        await expect(page.getByText(`${familyName} 1`)).toBeVisible({ timeout: 15000 })
+        await expect(page.getByText(`${familyName} 1`, { exact: true })).toBeVisible({ timeout: 15000 })
 
         // Add a second sub-item from the family page, confirm it gets the next numbered default.
         await page.goto(`/items/${encodeURIComponent(familyId)}`)
@@ -70,7 +71,7 @@ test("create, edit, and delete an item and its sub-items", async ({ page }) => {
             page.waitForResponse((response) => response.request().method() === "POST" && response.url() === addSubItemUrl),
             addSubItemDialog.getByRole("button", { name: "Add sub-item" }).click(),
         ])
-        await expect(page.getByText(`${familyName} 2`)).toBeVisible({ timeout: 15000 })
+        await expect(page.getByText(`${familyName} 2`, { exact: true })).toBeVisible({ timeout: 15000 })
 
         // Edit the family's location. This is UpdateItem's first-ever invocation in this
         // environment (unlike AddItem, already warm from the create + add-sub-item steps
@@ -84,7 +85,7 @@ test("create, edit, and delete an item and its sub-items", async ({ page }) => {
             page.getByRole("button", { name: "Save" }).click(),
         ])
         await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 30000 })
-        await expect(page.getByText("Updated Location")).toBeVisible({ timeout: 15000 })
+        await expect(page.getByText("Updated Location").first()).toBeVisible({ timeout: 15000 })
 
         // Edit the second sub-item's friendly name -- UpdateSubItem's first-ever invocation
         // here too, same cold-start rationale as the family edit above.
@@ -98,7 +99,7 @@ test("create, edit, and delete an item and its sub-items", async ({ page }) => {
             page.getByRole("button", { name: "Save" }).click(),
         ])
         await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 30000 })
-        await expect(page.getByText("Renamed Sub-item")).toBeVisible({ timeout: 15000 })
+        await expect(page.getByText("Renamed Sub-item").first()).toBeVisible({ timeout: 15000 })
 
         // Delete the first sub-item (not the last, so the family survives).
         const firstRowEdit = page.getByRole("button", { name: `Edit ${familyName} 1` })
@@ -110,7 +111,7 @@ test("create, edit, and delete an item and its sub-items", async ({ page }) => {
             page.getByRole("button", { name: "Confirm delete" }).click(),
         ])
         await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 15000 })
-        await expect(page.getByText(`${familyName} 1`)).toHaveCount(0, { timeout: 15000 })
+        await expect(page.getByText(`${familyName} 1`, { exact: true })).toHaveCount(0, { timeout: 15000 })
 
         // Delete the last remaining sub-item's family entirely -- cascades and redirects to
         // /browse.
@@ -129,14 +130,14 @@ test("create, edit, and delete an item and its sub-items", async ({ page }) => {
         // cascades to removing the family row too (same mechanism the test itself exercises).
         await page.goto(`/items/${encodeURIComponent(familyId)}`).catch(() => undefined)
         const editButton = page.getByRole("button", { name: "Edit item" })
-        if (await editButton.isVisible().catch(() => false)) {
+        if (await waitVisible(editButton, 5000)) {
             await editButton.click()
             const deleteButton = page.getByRole("button", { name: "Delete item" })
-            if (await deleteButton.isVisible().catch(() => false)) {
+            if (await waitVisible(deleteButton, 5000)) {
                 await deleteButton.click()
                 const confirmButton = page.getByRole("button", { name: "Confirm delete" })
-                if (await confirmButton.isVisible().catch(() => false)) {
-                    await confirmButton.click()
+                if (await waitVisible(confirmButton, 5000)) {
+                    await Promise.all([page.waitForResponse((response) => response.request().method() === "POST"), confirmButton.click()])
                 }
             }
         }
