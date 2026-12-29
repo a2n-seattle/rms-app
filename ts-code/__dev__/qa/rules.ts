@@ -39,8 +39,6 @@ const RISKY: [RegExp, string][] = [
 ]
 export function riskyFindings(file: string, text: string): Finding[] {
     // amplify/ is CDK code: `new Function(` there is the Lambda construct, not the JS constructor
-    // this file's own regex literals above match themselves; exempt exactly this one file, not __dev__/
-    if (file === "ts-code/__dev__/qa/rules.ts") return []
     if (/(^|\/)(__tests__|e2e)\//.test(file) || /\.test\.[tj]sx?$/.test(file) || /^amplify\//.test(file)) return []
     const out: Finding[] = []
     for (const [re, what] of RISKY) {
