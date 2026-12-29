@@ -21,6 +21,7 @@ describe("dev-loop skill keeps the steps the manager audit looks for", () => {
         expect(skill).toContain("One PR per issue")
         expect(skill).toContain("scripts/dev/one-pr.mjs")
         expect(skill).toContain("`post-merge:v1`")
+        expect(skill).toContain("fast-forwards the main clone")
         expect(skill).toContain("issue-ship:v1")
     })
     it("never tells the manager to ScheduleWakeup after a WAITING or DENIED verdict", () => {

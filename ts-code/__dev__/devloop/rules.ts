@@ -134,6 +134,32 @@ export function hasPostMergeMarker(comments: string[], pr: number): boolean {
     return comments.some((c) => c.includes(`${POST_MERGE_MARK} pr=${pr} `))
 }
 
+/** True when a pull changed files that the compiled rules in ts-output/ depend on (ts-code/ or package*.json), so the clone needs `npm run build` (issue GH-440). */
+export function needsRebuild(files: string[]): boolean {
+    return files.some((f) => f.startsWith("ts-code/") || /^package(-lock)?\.json$/.test(f))
+}
+
+export interface SyncResult {
+    status: "pulled" | "up-to-date" | "skipped"
+    reason?: string
+    from?: string
+    to?: string
+}
+
+/** Parses `sync-clone.mjs --json` output (field `action`); anything unparseable or unknown is "skipped" (best effort, never throws). */
+export function parseSyncResult(out: string): SyncResult {
+    try {
+        const j = JSON.parse(out)
+        const str = (v: unknown) => (typeof v === "string" && v ? v : undefined)
+        if (j && j.action === "pulled") return { status: "pulled", from: str(j.from), to: str(j.to) }
+        if (j && j.action === "up-to-date") return { status: "up-to-date" }
+        if (j && j.action === "skipped") return { status: "skipped", reason: str(j.reason) ?? "no reason given" }
+        return { status: "skipped", reason: "unrecognized result" }
+    } catch {
+        return { status: "skipped", reason: "unparseable output" }
+    }
+}
+
 export interface PrRef {
     number: number
     head: string

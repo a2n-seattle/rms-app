@@ -3,6 +3,8 @@ import {
     bodyFacts,
     classify,
     decideMerge,
+    needsRebuild,
+    parseSyncResult,
     postMergeAction,
     revertNames,
     revertScope,
@@ -168,5 +170,30 @@ describe("onePrConflicts (one PR per issue)", () => {
     })
     it("matches the keyword case-insensitively and tolerates an empty body", () => {
         expect(onePrConflicts(7, [pr(20, "OPEN", "REFS #7"), pr(21, "OPEN", "")]).map((p) => p.number)).toEqual([20])
+    })
+})
+
+describe("needsRebuild", () => {
+    it("is true for ts-code and package files", () => {
+        expect(needsRebuild(["docs/a.md", "ts-code/__dev__/devloop/rules.ts"])).toBe(true)
+        expect(needsRebuild(["package-lock.json"])).toBe(true)
+        expect(needsRebuild(["package.json"])).toBe(true)
+    })
+    it("is false for docs, skills, web and nothing", () => {
+        expect(needsRebuild(["docs/a.md", ".claude/skills/dev-loop/SKILL.md", "web/package.json"])).toBe(false)
+        expect(needsRebuild([])).toBe(false)
+    })
+})
+
+describe("parseSyncResult", () => {
+    it("reads pulled, up-to-date and skipped", () => {
+        expect(parseSyncResult('{"action":"pulled","from":"a1","to":"b2"}')).toEqual({ status: "pulled", from: "a1", to: "b2" })
+        expect(parseSyncResult('{"action":"up-to-date"}')).toEqual({ status: "up-to-date" })
+        expect(parseSyncResult('{"action":"skipped","reason":"dirty"}')).toEqual({ status: "skipped", reason: "dirty" })
+    })
+    it("treats unparseable or unknown output as skipped", () => {
+        expect(parseSyncResult("not json")).toEqual({ status: "skipped", reason: "unparseable output" })
+        expect(parseSyncResult('{"action":"weird"}')).toEqual({ status: "skipped", reason: "unrecognized result" })
+        expect(parseSyncResult("null")).toEqual({ status: "skipped", reason: "unrecognized result" })
     })
 })
