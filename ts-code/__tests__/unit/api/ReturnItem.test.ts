@@ -135,3 +135,21 @@ test('will fail to return item when item borrower not passed in', async () => {
     ).rejects.toThrow("Missing required field 'borrower'")
     expect(dbClient.getDB()).toEqual(DBSeed.ONE_NAME_BORROWED)
 })
+// GH-435: ReturnItem removes each id from UserTable.borrowed inside one Promise.all, so the removals
+// race. Every returned id must leave the index, none may be dropped by a shifted position.
+test('returning several items at once clears every one of them from the borrower\'s borrowed index', async () => {
+    const ids = ["a", "b", "c", "d"]
+    const items: any = {}
+    ids.forEach((id) => {
+        items[id] = { id, familyId: "f", name: id, notes: "", borrower: TestConstants.BORROWER, borrowTime: 1, returnTime: 0, history: [], schedule: [] }
+    })
+    const seed: any = {
+        main: {}, items, batch: {}, tags: {}, history: {}, schedule: {}, transactions: {},
+        user: { [TestConstants.BORROWER]: { id: TestConstants.BORROWER, owned: [], reserved: [], borrowed: ["x", ...ids], history: [] } }
+    }
+    const dbClient: LocalDBClient = new LocalDBClient(seed)
+
+    await new ReturnItem(dbClient).execute({ ids, borrower: TestConstants.BORROWER, notes: TestConstants.NOTES })
+
+    expect((dbClient.getDB() as any).user[TestConstants.BORROWER].borrowed).toEqual(["x"])
+})

@@ -31,11 +31,15 @@ export class ListMyBorrowedItems {
             () => {
                 return this.performAllFVAs(input)
                     .then(() => this.userTable.get(input.borrower))
+                    // GH-435: `borrowed` is an index that can drift (duplicates, entries left behind by a
+                    // failed removal), so trust the item itself: de-duplicate the ids and keep only
+                    // items still borrowed by this user.
                     .then((user) => getUntilLimit<ItemsSchema>(
-                        user?.borrowed ?? [],
+                        [...new Set(user?.borrowed ?? [])],
                         (id) => this.itemTable.get(id),
                         input.limit ?? DEFAULT_PAGE_SIZE,
-                        input.pageToken
+                        input.pageToken,
+                        (item) => item.borrower === input.borrower
                     ))
             },
             ListMyBorrowedItems.NAME, this.metrics

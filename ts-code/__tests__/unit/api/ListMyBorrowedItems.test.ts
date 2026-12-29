@@ -86,3 +86,53 @@ test('will return no items when the borrower has no UserTable row yet', async ()
         nextPageToken: undefined
     })
 })
+
+// GH-435: UserTable.borrowed can hold ids of items that were already returned (or reassigned);
+// the item itself is the source of truth.
+function seedWith(borrowed: string[], items: Record<string, any>): any {
+    return {
+        main: {}, items, batch: {}, tags: {}, history: {}, schedule: {}, transactions: {},
+        user: { [TestConstants.BORROWER]: { id: TestConstants.BORROWER, owned: [], reserved: [], borrowed, history: [] } }
+    }
+}
+const itemOf = (id: string, borrower: string): any =>
+    ({ id, familyId: "f", name: id, notes: "", borrower, borrowTime: 0, returnTime: borrower ? 0 : 1, history: [], schedule: [] })
+
+test('skips an item in the borrowed index that has already been returned', async () => {
+    const seed = seedWith(["a", "b"], { a: itemOf("a", ""), b: itemOf("b", TestConstants.BORROWER) })
+    const api = new ListMyBorrowedItems(new LocalDBClient(seed))
+
+    await expect(api.execute({ borrower: TestConstants.BORROWER })).resolves.toEqual({
+        items: [seed.items["b"]],
+        nextPageToken: undefined
+    })
+})
+
+test('skips an item now borrowed by someone else', async () => {
+    const seed = seedWith(["a"], { a: itemOf("a", TestConstants.BORROWER_2) })
+    const api = new ListMyBorrowedItems(new LocalDBClient(seed))
+
+    await expect(api.execute({ borrower: TestConstants.BORROWER })).resolves.toEqual({ items: [], nextPageToken: undefined })
+})
+
+test('lists an item once even when its id is duplicated in the index', async () => {
+    const seed = seedWith(["a", "a", "a"], { a: itemOf("a", TestConstants.BORROWER) })
+    const api = new ListMyBorrowedItems(new LocalDBClient(seed))
+
+    const result = await api.execute({ borrower: TestConstants.BORROWER })
+
+    expect(result.items).toEqual([seed.items["a"]])
+})
+
+test('a skipped returned item does not use up a page slot', async () => {
+    const seed = seedWith(["a", "b", "c"], { a: itemOf("a", ""), b: itemOf("b", TestConstants.BORROWER), c: itemOf("c", TestConstants.BORROWER) })
+    const api = new ListMyBorrowedItems(new LocalDBClient(seed))
+
+    const page1 = await api.execute({ borrower: TestConstants.BORROWER, limit: 1 })
+    expect(page1.items).toEqual([seed.items["b"]])
+
+    await expect(api.execute({ borrower: TestConstants.BORROWER, limit: 1, pageToken: page1.nextPageToken })).resolves.toEqual({
+        items: [seed.items["c"]],
+        nextPageToken: undefined
+    })
+})
