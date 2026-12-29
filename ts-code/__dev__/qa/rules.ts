@@ -89,8 +89,8 @@ export function consistencyFindings({ files, routes }: Layout): Finding[] {
 
 // ---- docs ----
 const PATH_LIKE = /^(ts-code|amplify|web|scripts|resources|\.github|\.claude|docs)\/[\w./@-]+$/
-/** Backtick paths and `npm run X` in a doc that do not exist / are not scripts. */
-export function docFindings(doc: string, text: string, exists: (p: string) => boolean, scripts: string[]): Finding[] {
+/** Backtick paths and `npm run X` in a doc that do not exist / are not scripts (an `npm run X` is fine if root or web/ has it). */
+export function docFindings(doc: string, text: string, exists: (p: string) => boolean, scripts: string[], webScripts: string[] = []): Finding[] {
     const out: Finding[] = []
     const seen = new Set<string>()
     for (const m of text.matchAll(/`([^`\n]{2,120})`/g)) {
@@ -106,7 +106,7 @@ export function docFindings(doc: string, text: string, exists: (p: string) => bo
         }
     }
     for (const m of text.matchAll(/npm run ([\w:-]+)/g)) {
-        if (!scripts.includes(m[1])) out.push(finding("medium", "doc-script-missing", `${doc}:${lineOf(text, m.index!)}`, `documents \`npm run ${m[1]}\`, which is not in package.json`))
+        if (!scripts.includes(m[1]) && !webScripts.includes(m[1])) out.push(finding("medium", "doc-script-missing", `${doc}:${lineOf(text, m.index!)}`, `documents \`npm run ${m[1]}\`, which is in neither package.json nor web/package.json`))
     }
     return out
 }
