@@ -1,6 +1,7 @@
 import { Amplify } from 'aws-amplify'
 import { fetchAuthSession, signIn, SignInOutput, signOut } from 'aws-amplify/auth';
 import { TestConstants, TestTimestamps } from "../../__dev__/db/DBTestConstants"
+import { retryOnThrottle } from "../../__dev__/integ/RetryOnThrottle"
 const amplifyOutputs = require('../../../amplify_outputs.json')
 
 // A pre-confirmed Cognito user. signUp can't be used here: it creates an
@@ -18,14 +19,17 @@ const TEST_USER_PASSWORD = process.env.RMS_TEST_USER_PASSWORD
 async function callApi(route: string, payload: object): Promise<any> {
     const idToken = (await fetchAuthSession()).tokens?.idToken?.toString()
     expect(idToken).toBeDefined()
-    const response = await fetch(`${amplifyOutputs.custom.apiUrl}${route}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: idToken as string },
-        body: JSON.stringify(payload)
+    // The alpha tables are provisioned at 1 RCU / 1 WCU: retry (1s/2s/4s/8s) ONLY on the throughput error.
+    const { status, body } = await retryOnThrottle(route, async () => {
+        const response = await fetch(`${amplifyOutputs.custom.apiUrl}${route}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: idToken as string },
+            body: JSON.stringify(payload)
+        })
+        return { status: response.status, body: await response.json() }
     })
-    const body = await response.json()
-    if (response.status !== 200) {
-        throw new Error(`${route} returned ${response.status}: ${JSON.stringify(body)}`)
+    if (status !== 200) {
+        throw new Error(`${route} returned ${status}: ${JSON.stringify(body)}`)
     }
     return body
 }

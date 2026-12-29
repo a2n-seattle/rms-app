@@ -55,6 +55,12 @@ jobs:
     needs: changes
     runs-on: ubuntu-latest
     environment: AmplifyCD
+    # GH-455: one shared group for everything that hits alpha's 1 RCU / 1 WCU tables (this job's test:integ,
+    # the canary, the Frontend CI e2e job). A name different from the workflow-level AmplifyCD group above,
+    # so the run never queues behind itself. Queued, never cancelled.
+    concurrency:
+      group: alpha-live
+      cancel-in-progress: false
 
     strategy:
       matrix:
