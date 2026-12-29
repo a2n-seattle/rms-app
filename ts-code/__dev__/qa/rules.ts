@@ -56,8 +56,24 @@ export const routesFromResource = (text: string): string[] =>
 export function skipFindings(file: string, text: string): Finding[] {
     const out: Finding[] = []
     for (const m of text.matchAll(/\b(?:test|it|describe)\.only\(/g)) out.push(finding("high", "only", `${file}:${lineOf(text, m.index)}`, ".only silently drops the rest of the file"))
-    for (const m of text.matchAll(/\b(?:test|it|describe)\.(?:skip|todo|fixme)\(|\bx(?:it|test|describe)\(/g)) out.push(finding("low", "skipped-test", `${file}:${lineOf(text, m.index)}`, "skipped test"))
+    for (const m of text.matchAll(/\b(?:test|it|describe)\.(?:skip|todo|fixme)\(|\bx(?:it|test|describe)\(/g)) {
+        if (CREDENTIAL_GUARD.test(text.slice(text.lastIndexOf("\n", m.index) + 1, text.indexOf("\n", m.index) === -1 ? undefined : text.indexOf("\n", m.index)))) {
+            out.push(finding("info", "credential-gated", `${file}:${lineOf(text, m.index)}`, "file-level credential guard"))
+        } else out.push(finding("low", "skipped-test", `${file}:${lineOf(text, m.index)}`, "skipped test"))
+    }
     return out
+}
+
+/** A top-level (column 0) `test.skip(<condition naming TEST_*>, "Missing ...")` credential guard, on one line. */
+const CREDENTIAL_GUARD = /^test\.skip\(.*\bTEST_\w+.*,\s*["']Missing [^"']*["']\)\s*;?\s*$/
+
+/** Collapse the per-file credential-gated infos into ONE info finding; everything else passes through. */
+export function summarizeCredentialGates(findings: Finding[]): Finding[] {
+    const gated = findings.filter((f) => f.rule === "credential-gated")
+    const rest = findings.filter((f) => f.rule !== "credential-gated")
+    if (!gated.length) return rest
+    const n = new Set(gated.map((f) => f.where.split(":")[0])).size
+    return [...rest, finding("info", "credential-gated", "web/e2e", `${n} specs are credential-gated and run only with RMS_TEST_USER_*`)]
 }
 
 /** ts-code/src/<dir>/X.ts that has no ts-code/__tests__/unit/<dir>/X.test.ts. */

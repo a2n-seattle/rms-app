@@ -72,7 +72,7 @@ const QA = {
     const files = tracked();
     const findings = [...rules.untestedSources(files)];
     for (const x of files.filter((y) => /\.(test|spec)\.[tj]sx?$/.test(y))) findings.push(...rules.skipFindings(x, read(x)));
-    return { findings, notes: [`${files.filter((y) => /\.(test|spec)\.[tj]sx?$/.test(y)).length} test files`] };
+    return { findings: rules.summarizeCredentialGates(findings), notes: [`${files.filter((y) => /\.(test|spec)\.[tj]sx?$/.test(y)).length} test files`] };
   },
   async performance() {
     const out = outputs(), email = process.env.RMS_TEST_USER_EMAIL, pw = process.env.RMS_TEST_USER_PASSWORD;
