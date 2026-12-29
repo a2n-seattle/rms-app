@@ -1,6 +1,6 @@
 import {
     consistencyFindings, docFindings, duplicateBlocks, kebab, perfFindings, percentile, riskyFindings,
-    routesFromResource, secretFindings, sizeFindings, skipFindings, untestedSources
+    routesFromResource, secretFindings, sizeFindings, skipFindings, summarizeCredentialGates, untestedSources
 } from "../../../__dev__/qa/rules"
 
 describe("kebab", () => {
@@ -39,6 +39,32 @@ describe("tests", () => {
         const f = skipFindings("a.test.ts", "test" + ".only('a', f)\nit.skip('b', f)\nxit('c', f)")
         expect(f.map((x) => [x.sev, x.rule])).toEqual([["high", "only"], ["low", "skipped-test"], ["low", "skipped-test"]])
         expect(skipFindings("a.test.ts", "test('a', f)")).toEqual([])
+    })
+    const SK = "test" + ".skip("   // split so the QA scan does not flag this fixture
+    const G = SK + '!TEST_EMAIL || !TEST_PASSWORD, "Missing RMS_TEST_USER_EMAIL/RMS_TEST_USER_PASSWORD")'
+    test("a top-level credential guard is info, not a skipped-test low", () => {
+        expect(skipFindings("a.spec.ts", `import x\n${G}\n`).map((x) => [x.sev, x.rule, x.where])).toEqual([["info", "credential-gated", "a.spec.ts:2"]])
+    })
+    test("bare skip, fixme, todo, describe.skip and an indented guard-like skip stay low", () => {
+        const f = skipFindings("a.spec.ts", `${SK}"name", () => {})\ntest.fixme("n", f)\ntest.todo("t")\ndescribe${".skip("}"d", f)\n`)
+        expect(f.map((x) => [x.sev, x.rule])).toEqual(Array(4).fill(["low", "skipped-test"]))
+    })
+    test("a .skip inside a test body is low even with a Missing reason", () => {
+        const f = skipFindings("a.spec.ts", `test("a", async () => {\n    ${G}\n})\n`)
+        expect(f.map((x) => [x.sev, x.rule])).toEqual([["low", "skipped-test"]])
+    })
+    test(".only is still high next to a guard", () => {
+        const f = skipFindings("a.spec.ts", `${G}\ntest` + `.only("a", f)\n`)
+        expect(f.map((x) => x.sev).sort()).toEqual(["high", "info"])
+    })
+    test("the guards collapse into one info finding counting specs", () => {
+        const all = [...skipFindings("a.spec.ts", G), ...skipFindings("b.spec.ts", G), ...skipFindings("c.test.ts", "it" + ".skip('x', f)")]
+        const out = summarizeCredentialGates(all)
+        expect(out.map((x) => [x.sev, x.rule, x.msg])).toEqual([
+            ["low", "skipped-test", "skipped test"],
+            ["info", "credential-gated", "2 specs are credential-gated and run only with RMS_TEST_USER_*"]
+        ])
+        expect(summarizeCredentialGates([])).toEqual([])
     })
     test("a source file with no mirrored test is reported", () => {
         const files = ["ts-code/src/api/AddItem.ts", "ts-code/src/api/GetItem.ts", "ts-code/__tests__/unit/api/AddItem.test.ts", "ts-code/src/injection/x.ts"]
