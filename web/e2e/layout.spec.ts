@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test"
+import { test, expect } from "./fixtures"
 
 /**
  * GH-407: header band + header row, and no sideways scrolling at phone width.

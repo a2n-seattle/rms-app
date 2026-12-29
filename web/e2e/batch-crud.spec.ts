@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test"
+import { test, expect } from "./fixtures"
 
 /**
  * Batch CRUD (GH-364): login -> create a batch containing the shared test

@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test"
+import { test, expect } from "./fixtures"
 
 /**
  * Item/sub-item CRUD (GH-363): login -> create a new item (family + first
