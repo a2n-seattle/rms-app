@@ -78,6 +78,19 @@ describe("docs", () => {
     })
 })
 
+describe("docs (web scripts)", () => {
+    test("accepts a script that only web/package.json has", () => {
+        expect(docFindings("CLAUDE.md", "run `npm run test:e2e`", () => true, ["build"], ["test:e2e"])).toEqual([])
+    })
+    test("reports a script that neither package.json has", () => {
+        const out = docFindings("CLAUDE.md", "run `npm run nope`", () => true, ["build"], ["test:e2e"])
+        expect(out.map((f) => [f.rule, f.msg])).toEqual([["doc-script-missing", "documents `npm run nope`, which is in neither package.json nor web/package.json"]])
+    })
+    test("still reports a dead path", () => {
+        expect(docFindings("CLAUDE.md", "see `ts-code/src/gone.ts`", () => false, ["build"], ["x"]).map((f) => f.rule)).toEqual(["doc-path-missing"])
+    })
+})
+
 describe("docs (other repos)", () => {
     test("a path on a line that names jyau-life is not checked", () => {
         const text = "A manager session (`jyau-life`'s `scripts/mac-manager`) works issues.\nSee `scripts/missing.mjs`."

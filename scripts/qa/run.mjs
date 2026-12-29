@@ -64,9 +64,9 @@ const QA = {
     return { findings, notes };
   },
   async docs() {
-    const scriptsOf = (dir) => Object.keys(JSON.parse(read(path.join(dir, 'package.json'))).scripts || {});   // web/ docs talk about web/'s scripts
+    const scriptsOf = (dir) => Object.keys(JSON.parse(read(path.join(dir, 'package.json'))).scripts || {});   // an `npm run X` is accepted if the root or web/ package.json has it
     const docs = tracked().filter((x) => /(^|\/)(CLAUDE|README|AGENTS)\.md$/.test(x) && !/^web\/node_modules/.test(x));
-    return { findings: docs.flatMap((d) => rules.docFindings(d, read(d), exists, scriptsOf(d.startsWith('web/') ? 'web' : '.'))), notes: [`${docs.join(', ')} checked`] };
+    return { findings: docs.flatMap((d) => rules.docFindings(d, read(d), exists, scriptsOf('.'), scriptsOf('web'))), notes: [`${docs.join(', ')} checked`] };
   },
   async tests() {
     const files = tracked();

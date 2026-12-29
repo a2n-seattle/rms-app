@@ -44,7 +44,7 @@ The intended long-term model is a promotion chain: **`alpha` → `beta` → `mas
 
 ## Backend: AWS Amplify (Cognito + Lambda + DynamoDB)
 
-**Gen 1 → Gen 2 migration complete.** The backend runs on Amplify Gen 2 (code-first `ampx`/CDK), live in the `alpha` environment. `amplify/` is the single, current backend tree — there is no separate Gen 1 tree anymore (it was decommissioned; its live per-function CloudFormation stacks were deleted directly in AWS, and the local `amplify-gen1/` tree was removed from the repo). `.claude/plans/can-you-make-a-shimmying-crane.md` has historical detail on how the migration happened, if useful, but `amplify/backend.ts` is simply the source of truth for what's running now — no "which tree is live" ambiguity to track.
+**Gen 1 → Gen 2 migration complete.** The backend runs on Amplify Gen 2 (code-first `ampx`/CDK), live in the `alpha` environment. `amplify/` is the single, current backend tree — there is no separate Gen 1 tree anymore (it was decommissioned; its live per-function CloudFormation stacks were deleted directly in AWS, and the local `amplify-gen1/` tree was removed from the repo). `amplify/backend.ts` is simply the source of truth for what's running now — no "which tree is live" ambiguity to track.
 
 No traditional server framework or ORM — auth via Cognito, compute via Lambda, storage via DynamoDB (raw AWS SDK v3 calls, tables referenced by ARN from CDK rather than CDK-managed — see below). Business logic lives in a **shared `ts-code/` directory at the repo root**:
 
