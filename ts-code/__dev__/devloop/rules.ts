@@ -54,13 +54,13 @@ export interface MergeInput {
     body: string
     labels: string[] // the PR's labels
     issue: { number: number; labels: string[] } | null
-    killSwitch: boolean
+    killSwitch: boolean // the stem's `.off` stops rms-app (worker.ts decideSwitch); the global auto-merge.off is not read
 }
 
 /** merge or wait, with every reason. The first `merge` is followed by a 5-minute veto window (comment or label `hold`). */
 export function decideMerge(x: MergeInput): { action: "merge" | "wait"; why: string[] } {
     const why: string[] = []
-    if (x.killSwitch) why.push("kill switch ~/.claude/auto-merge.off exists")
+    if (x.killSwitch) why.push("auto-merge-rms-app.off is set (or the switch lookup did not answer)")
     if (!OWN_BRANCH.test(x.head)) why.push(`branch ${x.head} is not GH-<N>/yauj/v<k>: only Jeremy's own PRs are auto-merged`)
     if (x.draft) why.push("PR is a draft")
     if (x.behind) why.push("PR is behind alpha")

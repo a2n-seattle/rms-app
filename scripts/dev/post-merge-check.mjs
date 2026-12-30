@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 // After a merge to alpha: watch backend-cd.yml (deploy, then test:integ) for the merge commit (issue GH-477).
-//   node scripts/dev/post-merge-check.mjs <pr> [--after-revert] [--wait-s 2400]
+//   node scripts/dev/post-merge-check.mjs <pr> [--after-revert] [--wait-s 1140]
 // exit 0 = passed (the issue may be closed), 1 = failed (a revert PR is made and merged, the issue gets needs-human, an alert goes out; after a failed
 // re-check of the revert: stop and tell Jeremy), 3 = COULD NOT RUN (never a revert). The revert undoes only the merged PR's own commit and is refused otherwise.
 import { setTimeout as sleep } from 'node:timers/promises'
-import { BASE, REPO, gh, ghJson, lifeTask, refsIssue, rules, syncMainClone } from './lib.mjs'
+import { BASE, REPO, gh, ghJson, governorRules, lifeTask, refsIssue, rules, syncMainClone } from './lib.mjs'
 
 const { needsRebuild, runState, postMergeAction, isThrottleOnly, revertScope, revertNames, postMergeComment, hasPostMergeMarker } = rules()
-const pr = Number(process.argv[2]), afterRevert = process.argv.includes('--after-revert'), waitS = Number(process.argv[process.argv.indexOf('--wait-s') + 1]) || 2400
+const { parseWaitS, prArg } = governorRules('worker')
+const argv = process.argv.slice(2)
+const pr = prArg(argv), afterRevert = argv.includes('--after-revert'), waitS = parseWaitS(argv) // default 1140 s: a deploy still running at the cap is could-not-run (exit 3, no revert)
 if (!pr) { console.error('usage: post-merge-check.mjs <pr> [--after-revert] [--wait-s N]'); process.exit(2) }
 
 const v = ghJson(['pr', 'view', String(pr), '--repo', REPO, '--json', 'mergeCommit,body,files,title'])

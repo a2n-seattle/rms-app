@@ -1,6 +1,6 @@
 import { Page } from "@playwright/test"
 import { test, expect } from "./fixtures"
-import { cleanupReturn, resolveFamilyId } from "./cleanup"
+import { cleanupReturn, resolveFamilyId, WRITE_WAIT_MS } from "./cleanup"
 
 /**
  * One-click row actions: login -> /browse -> one-click Borrow the fixture
@@ -45,7 +45,7 @@ test("one-click borrow from browse, then one-click return once it shows as yours
 
     const familyId = await resolveFamilyId(page, TEST_ITEM_ID!)
     let row = await findFamilyRow(page, familyId)
-    await expect(row).toBeVisible({ timeout: 15000 })
+    await expect(row).toBeVisible({ timeout: WRITE_WAIT_MS })
 
     // try/finally from here on: a failed assertion must not leave the shared fixture item
     // stuck borrowed for every other spec that runs after this one in the same CI job.
@@ -55,10 +55,10 @@ test("one-click borrow from browse, then one-click return once it shows as yours
         const borrowDialog = page.getByRole("dialog", { name: /^Borrow / })
         await expect(borrowDialog).toBeVisible()
         const confirmBorrow = borrowDialog.getByRole("button", { name: /Borrow \d+ item/ })
-        await expect(confirmBorrow).toBeEnabled({ timeout: 15000 })
+        await expect(confirmBorrow).toBeEnabled({ timeout: WRITE_WAIT_MS })
 
         await Promise.all([page.waitForResponse((response) => response.request().method() === "POST"), confirmBorrow.click()])
-        await expect(borrowDialog).toBeHidden({ timeout: 15000 })
+        await expect(borrowDialog).toBeHidden({ timeout: WRITE_WAIT_MS })
 
         // myBorrowedByFamily is computed server-side on page load -- reload to see the
         // Return icon that should now be gated in for this row.
@@ -68,7 +68,7 @@ test("one-click borrow from browse, then one-click return once it shows as yours
                     row = await findFamilyRow(page, familyId)
                     return row.getByLabel(/^Return /).isVisible().catch(() => false)
                 },
-                { timeout: 15000, intervals: [2000] }
+                { timeout: WRITE_WAIT_MS, intervals: [2000] }
             )
             .toBe(true)
 
@@ -80,12 +80,12 @@ test("one-click borrow from browse, then one-click return once it shows as yours
             page.waitForResponse((response) => response.request().method() === "POST"),
             returnDialog.getByRole("button", { name: /Return \d+ item/ }).click(),
         ])
-        await expect(returnDialog).toBeHidden({ timeout: 15000 })
+        await expect(returnDialog).toBeHidden({ timeout: WRITE_WAIT_MS })
     } finally {
         await page.goto(`/items/${encodeURIComponent(TEST_ITEM_ID!)}`)
         await cleanupReturn(page)
     }
 
     await page.goto(`/items/${encodeURIComponent(TEST_ITEM_ID!)}`)
-    await expect(page.getByText("(available)")).toBeVisible({ timeout: 15000 })
+    await expect(page.getByText("(available)")).toBeVisible({ timeout: WRITE_WAIT_MS })
 })

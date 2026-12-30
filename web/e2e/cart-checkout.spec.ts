@@ -1,6 +1,6 @@
 import { Page } from "@playwright/test"
 import { test, expect } from "./fixtures"
-import { cleanupReturn, resolveFamilyId } from "./cleanup"
+import { cleanupReturn, resolveFamilyId, WRITE_WAIT_MS } from "./cleanup"
 
 /**
  * Cart checkout: login -> /browse -> check the fixture item's family row ->
@@ -48,7 +48,7 @@ test("check a browse row, checkout as a borrow via the cart", async ({ page }) =
 
     const familyId = await resolveFamilyId(page, TEST_ITEM_ID!)
     const row = await findFamilyRow(page, familyId)
-    await expect(row).toBeVisible({ timeout: 15000 })
+    await expect(row).toBeVisible({ timeout: WRITE_WAIT_MS })
 
     // try/finally from here on: a failed assertion must not leave the shared fixture item
     // stuck borrowed for every other spec that runs after this one in the same CI job.
@@ -56,7 +56,7 @@ test("check a browse row, checkout as a borrow via the cart", async ({ page }) =
         await row.getByRole("checkbox").check()
 
         const cartButton = page.getByRole("button", { name: /Open cart/ })
-        await expect(cartButton).toBeVisible({ timeout: 15000 })
+        await expect(cartButton).toBeVisible({ timeout: WRITE_WAIT_MS })
         await cartButton.click()
 
         const modal = page.getByRole("dialog", { name: "Checkout" })
@@ -69,12 +69,12 @@ test("check a browse row, checkout as a borrow via the cart", async ({ page }) =
 
         // A successful checkout clears the cart and closes the modal -- the badge
         // disappears entirely once the cart is empty (see CartBadge.tsx).
-        await expect(page.getByRole("button", { name: /Open cart/ })).toHaveCount(0, { timeout: 15000 })
+        await expect(page.getByRole("button", { name: /Open cart/ })).toHaveCount(0, { timeout: WRITE_WAIT_MS })
     } finally {
         await page.goto(`/items/${encodeURIComponent(TEST_ITEM_ID!)}`)
         await cleanupReturn(page)
     }
 
     await page.goto(`/items/${encodeURIComponent(TEST_ITEM_ID!)}`)
-    await expect(page.getByText("(available)")).toBeVisible({ timeout: 15000 })
+    await expect(page.getByText("(available)")).toBeVisible({ timeout: WRITE_WAIT_MS })
 })

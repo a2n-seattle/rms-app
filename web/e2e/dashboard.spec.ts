@@ -1,5 +1,5 @@
 import { test, expect } from "./fixtures"
-import { cancelReservation, cleanupReturn, isBorrowed } from "./cleanup"
+import { cancelReservation, cleanupReturn, isBorrowed, WRITE_WAIT_MS } from "./cleanup"
 
 /**
  * Dashboard: login -> reserve the test item -> see it as an "Upcoming"
@@ -78,7 +78,7 @@ test("reserve, see upcoming alert, borrow from it, see it under Currently Borrow
                     await page.goto("/dashboard")
                     return alert.isVisible()
                 },
-                { timeout: 15000, intervals: [2000] }
+                { timeout: WRITE_WAIT_MS, intervals: [2000] }
             )
             .toBe(true)
 
@@ -95,9 +95,9 @@ test("reserve, see upcoming alert, borrow from it, see it under Currently Borrow
             .poll(
                 async () => {
                     await page.goto("/dashboard?tab=borrowed")
-                    return page.locator(`a[href="/items/${encodeURIComponent(TEST_ITEM_ID!)}"]`).isVisible()
+                    return page.locator(`a[href="/items/${encodeURIComponent(TEST_ITEM_ID!)}"]`).first().isVisible()
                 },
-                { timeout: 15000, intervals: [2000] }
+                { timeout: WRITE_WAIT_MS, intervals: [2000] }
             )
             .toBe(true)
     } finally {
@@ -121,7 +121,7 @@ test("reserve, see upcoming alert, borrow from it, see it under Currently Borrow
                 await page.goto(`/items/${encodeURIComponent(TEST_ITEM_ID!)}`)
                 return page.getByText("(available)").isVisible()
             },
-            { timeout: 15000, intervals: [2000] }
+            { timeout: WRITE_WAIT_MS, intervals: [2000] }
             )
         .toBe(true)
 })

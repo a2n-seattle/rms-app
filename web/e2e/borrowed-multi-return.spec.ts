@@ -1,5 +1,5 @@
 import { test, expect } from "./fixtures"
-import { waitVisible } from "./cleanup"
+import { waitVisible, WRITE_WAIT_MS } from "./cleanup"
 
 /**
  * Borrowed-tab checkbox select -> Return Selected: login -> borrow the test
@@ -15,6 +15,9 @@ const TEST_PASSWORD = process.env.RMS_TEST_USER_PASSWORD
 const TEST_ITEM_ID = process.env.RMS_TEST_ITEM_ID
 
 test.skip(!TEST_EMAIL || !TEST_PASSWORD || !TEST_ITEM_ID, "Missing RMS_TEST_USER_EMAIL/RMS_TEST_USER_PASSWORD/RMS_TEST_ITEM_ID")
+
+// Unique per run: History accumulates every earlier run's note, so a fixed text matches several rows.
+const CONDITION = `scuffed corner ${Date.now()}`
 
 test("select a borrowed row on the dashboard, return it with a condition note via /return", async ({ page }) => {
     await page.goto("/test-login")
@@ -37,18 +40,18 @@ test("select a borrowed row on the dashboard, return it with a condition note vi
     // visible), so a timeout on that specific assertion skipped cleanup entirely -- exactly
     // the failure mode that left the fixture item stuck across multiple CI runs.
     try {
-        await expect(page.getByRole("button", { name: "Return" })).toBeVisible({ timeout: 15000 })
+        await expect(page.getByRole("button", { name: "Return" })).toBeVisible({ timeout: WRITE_WAIT_MS })
 
         // ListMyBorrowedItems scans+filters, eventually consistent -- poll rather than
         // assert once (same caveat as other specs in this suite).
-        const row = page.locator("tr", { has: page.getByRole("link", { name: /^E2E Test/ }) })
+        const row = page.locator("tr", { has: page.getByRole("link", { name: /^E2E Test/ }) }).first()
         await expect
             .poll(
                 async () => {
                     await page.goto("/dashboard?tab=borrowed")
                     return row.isVisible()
                 },
-                { timeout: 15000, intervals: [2000] }
+                { timeout: WRITE_WAIT_MS, intervals: [2000] }
             )
             .toBe(true)
 
@@ -59,11 +62,11 @@ test("select a borrowed row on the dashboard, return it with a condition note vi
 
         await expect(page).toHaveURL(/\/return\?ids=/)
         const confirmButton = page.getByRole("button", { name: "Confirm Return (1)" })
-        await expect(confirmButton).toBeVisible({ timeout: 15000 })
+        await expect(confirmButton).toBeVisible({ timeout: WRITE_WAIT_MS })
 
         const notes = `e2e-borrowed-multi-return-${Date.now()}`
         await page.locator('input[name="notes"]').fill(notes)
-        await page.getByLabel(/^Condition notes for /).fill("scuffed corner")
+        await page.getByLabel(/^Condition notes for /).fill(CONDITION)
 
         await Promise.all([page.waitForResponse((response) => response.request().method() === "POST"), confirmButton.click()])
     } finally {
@@ -74,7 +77,7 @@ test("select a borrowed row on the dashboard, return it with a condition note vi
         }
     }
 
-    await expect(page.getByText("(available)")).toBeVisible({ timeout: 15000 })
+    await expect(page.getByText("(available)")).toBeVisible({ timeout: WRITE_WAIT_MS })
 
     // ListHistory scans+filters, eventually consistent -- poll for the condition note to
     // show up under the Dashboard's History tab.
@@ -82,9 +85,9 @@ test("select a borrowed row on the dashboard, return it with a condition note vi
         .poll(
             async () => {
                 await page.goto("/dashboard?tab=history")
-                return page.getByText("scuffed corner").isVisible()
+                return page.getByText(CONDITION).isVisible()
             },
-            { timeout: 15000, intervals: [2000] }
+            { timeout: WRITE_WAIT_MS, intervals: [2000] }
         )
         .toBe(true)
 })

@@ -51,6 +51,8 @@ describe("decideHook", () => {
     it("blocks writing or removing Jeremy's kill switch, but not reading it", () => {
         for (const command of [
             "touch ~/.claude/auto-merge.off",
+            "touch ~/.claude/auto-merge-rms-app.off",
+            "rm -f ~/.claude/auto-merge-rms-app.off",
             "rm -f /Users/jyau/.claude/auto-merge.off",
             "echo x > ~/.claude/auto-merge.off",
             "mv a ~/.claude/auto-merge.off",
@@ -59,6 +61,7 @@ describe("decideHook", () => {
         }
         expect(decideHook({ tool_name: "Bash", tool_input: { command: "ls ~/.claude/auto-merge.off" } }, null).block).toBe(false)
         expect(decideHook({ tool_name: "Bash", tool_input: { command: "cat ~/.claude/auto-merge.on" } }, null).block).toBe(false)
+        expect(decideHook({ tool_name: "Bash", tool_input: { command: "cat ~/.claude/auto-merge-rms-app.on" } }, null).block).toBe(false)
     })
 })
 

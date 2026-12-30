@@ -183,6 +183,31 @@ export class LocalDBClient implements DBClient {
                 if (this.getTable(params.TableName)[Object.values(params.Key)[0]][attr1][attr2][key].values.length == 0) {
                     this.getTable(params.TableName)[Object.values(params.Key)[0]][attr1][attr2][key] = undefined
                 }
+            } else if (/^SET #\w+ = :\w+(, #\w+ = :\w+)*( REMOVE #\w+(, #\w+)*)?$/.test(params.UpdateExpression)) {
+                // Combined SET/REMOVE (ItemTable.updateBorrowStatus), with an optional
+                // "#attr = :val" ConditionExpression like DynamoDB's.
+                const row: any = this.getTable(params.TableName)[Object.values(params.Key)[0]]
+                const names: { [k: string]: string } = params.ExpressionAttributeNames ?? {}
+                const values: { [k: string]: any } = params.ExpressionAttributeValues ?? {}
+                if (params.ConditionExpression) {
+                    const m: RegExpMatchArray | null = params.ConditionExpression.match(/^(#\w+) = (:\w+)$/)
+                    if (!m) {
+                        throw Error("Unsupported ConditionExpression: " + params.ConditionExpression)
+                    }
+                    if (row[names[m[1]]] !== values[m[2]]) {
+                        const error: Error = new Error("The conditional request failed")
+                        error.name = "ConditionalCheckFailedException"
+                        throw error
+                    }
+                }
+                const [setPart, removePart] = params.UpdateExpression.substring(4).split(" REMOVE ")
+                for (const assignment of setPart.split(", ")) {
+                    const [name, val] = assignment.split(" = ")
+                    row[names[name]] = values[val]
+                }
+                for (const name of (removePart ? removePart.split(", ") : [])) {
+                    delete row[names[name]]
+                }
             } else {
                 throw Error("Unsupported UpdateExpression: " + params.UpdateExpression)
             }

@@ -1,5 +1,5 @@
 import { test, expect } from "./fixtures"
-import { cancelReservation } from "./cleanup"
+import { cancelReservation, WRITE_WAIT_MS } from "./cleanup"
 
 /**
  * Reservations: login -> reserve the test item -> verify it shows on
@@ -64,7 +64,7 @@ test("reserve an item and see it on the reservations page", async ({ page }) => 
                     await page.goto("/reservations")
                     return page.getByText(notes).isVisible()
                 },
-                { timeout: 15000, intervals: [2000] }
+                { timeout: WRITE_WAIT_MS, intervals: [2000] }
             )
             .toBe(true)
     } finally {
