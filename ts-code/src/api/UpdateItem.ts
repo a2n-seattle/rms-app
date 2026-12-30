@@ -33,16 +33,18 @@ export class UpdateItem {
             () => {
                 return this.performAllFVAs(input)
                     .then(() => {
+                        // requireExists=false: a family row may lack these editable attributes (e.g. never
+                        // given a description/location) and the update must create them (GH-464).
                         const updates: Promise<unknown>[] = []
                         if (input.name !== undefined) {
-                            updates.push(this.mainTable.update(input.id, "name", input.name))
-                            updates.push(this.mainTable.update(input.id, "nameKey", input.name.toLowerCase()))
+                            updates.push(this.mainTable.update(input.id, "name", input.name, false))
+                            updates.push(this.mainTable.update(input.id, "nameKey", input.name.toLowerCase(), false))
                         }
                         if (input.description !== undefined) {
-                            updates.push(this.mainTable.update(input.id, "description", input.description))
+                            updates.push(this.mainTable.update(input.id, "description", input.description, false))
                         }
                         if (input.location !== undefined) {
-                            updates.push(this.mainTable.update(input.id, "location", input.location))
+                            updates.push(this.mainTable.update(input.id, "location", input.location, false))
                         }
                         return Promise.all(updates)
                     })

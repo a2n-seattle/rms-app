@@ -85,3 +85,17 @@ test('will find main entry by name via getByNameConsistent', async () => {
 
     await expect(table.getByNameConsistent(TestConstants.NAME)).resolves.toMatchObject({ id: TestConstants.ID })
 })
+
+
+test('update adds an attribute_exists condition by default and omits it with requireExists=false', async () => {
+    const dbClient: LocalDBClient = new LocalDBClient(DBSeed.ONE_NAME)
+    const table: MainTable = new MainTable(dbClient)
+    const spy = jest.spyOn(dbClient, "update")
+
+    await table.update(TestConstants.ID, "description", "x")
+    await table.update(TestConstants.ID, "description", "y", false)
+
+    expect(spy.mock.calls[0][0].ConditionExpression).toEqual("attribute_exists(#key)")
+    expect(spy.mock.calls[1][0].ConditionExpression).toBeUndefined()
+    expect(spy.mock.calls[1][0].UpdateExpression).toEqual("SET #key = :val")
+})
