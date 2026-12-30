@@ -177,3 +177,18 @@ const NAMES_ISSUE = (body: string, n: number): boolean => new RegExp(`\\b(?:refs
 export function onePrConflicts(n: number, prs: PrRef[], self: number | null = null): PrRef[] {
     return prs.filter((p) => p.number !== self && (p.state === "OPEN" || p.state === "MERGED") && !/^revert-\d+$/.test(p.head) && NAMES_ISSUE(p.body, n))
 }
+
+/**
+ * True only when the failed `test:integ` log shows failing tests and EVERY failure is a DynamoDB "provisioned throughput" error
+ * (the alpha tables are 1 RCU / 1 WCU, issue GH-455). False for an empty log, a log with no failing test (a deploy failure, a
+ * suite that failed to run), or any failure whose text is something else. `● Console` blocks (the retry log lines) are not failures.
+ */
+export function isThrottleOnly(log: string): boolean {
+    if (!log.trim()) return false
+    if (/Test suite failed to run/i.test(log)) return false
+    // Jest prints one block per failing test, headed "● <suite> › <test>".
+    const blocks = log.split(/^\s*(?:\S+\s+)?(?=● )/m).filter((b) => /^● /.test(b.trimStart()))
+    const failures = blocks.filter((b) => / › /.test(b.split("\n")[0]))
+    if (failures.length === 0) return false
+    return failures.every((b) => /provisioned throughput/i.test(b))
+}

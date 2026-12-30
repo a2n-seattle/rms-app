@@ -6,7 +6,7 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import { BASE, REPO, gh, ghJson, governorRules, lifeTask, refsIssue, rules, syncMainClone } from './lib.mjs'
 
-const { needsRebuild, runState, postMergeAction, revertScope, revertNames, postMergeComment, hasPostMergeMarker } = rules()
+const { needsRebuild, runState, postMergeAction, isThrottleOnly, revertScope, revertNames, postMergeComment, hasPostMergeMarker } = rules()
 const { parseWaitS, prArg } = governorRules('worker')
 const argv = process.argv.slice(2)
 const pr = prArg(argv), afterRevert = argv.includes('--after-revert'), waitS = parseWaitS(argv) // default 1140 s: a deploy still running at the cap is could-not-run (exit 3, no revert)
@@ -28,14 +28,38 @@ if (!sha) { console.log('PR is not merged'); process.exit(3) }
   }
 }
 const start = Date.now(), end = start + waitS * 1000
-let state = 'pending'
-while (state === 'pending' && Date.now() < end) {
-  const runs = ghJson(['run', 'list', '--repo', REPO, '--workflow', 'backend-cd.yml', '--branch', BASE, '--commit', sha, '--json', 'status,conclusion', '--limit', '1'])
-  state = runState(runs[0] || null)
-  if (!runs.length && state === 'could-not-run' && Date.now() < start + 120000) state = 'pending' // give GitHub two minutes to start the run
-  if (state === 'pending') await sleep(30000)
+let state = 'pending', runId = null, attempt = 1
+// One backend-cd.yml run for the merge commit -> pending | pass | fail | could-not-run. Once a re-run was started (attempt 2), a run still
+// showing attempt 1 is stale (GitHub has not flipped it yet) and counts as pending.
+const poll = async () => {
+  state = 'pending'
+  while (state === 'pending' && Date.now() < end) {
+    const runs = ghJson(['run', 'list', '--repo', REPO, '--workflow', 'backend-cd.yml', '--branch', BASE, '--commit', sha, '--json', 'status,conclusion,databaseId,attempt', '--limit', '1'])
+    state = runState(runs[0] || null)
+    if (runs[0]) runId = runs[0].databaseId
+    if (attempt > 1 && runs[0] && (runs[0].attempt || 1) < attempt) state = 'pending'
+    if (!runs.length && state === 'could-not-run' && Date.now() < start + 120000) state = 'pending' // give GitHub two minutes to start the run
+    if (state === 'pending') await sleep(30000)
+  }
+  if (state === 'pending') state = 'could-not-run'
 }
-if (state === 'pending') state = 'could-not-run'
+await poll()
+// GH-455: alpha's tables are 1 RCU / 1 WCU, so test:integ can fail only on a DynamoDB "provisioned throughput" error (not the merged change's fault).
+// Best effort and at most ONCE per merged PR: if the failed integ log is throttle-only, re-run just the failed job and judge the re-run instead.
+// Never for a deploy failure (isThrottleOnly is false without failing tests), never on the re-check of a revert, never when the run could not be checked.
+// Any error while looking or re-running is swallowed: the original failure then stands and reverts as before.
+if (state === 'fail' && !afterRevert && runId) {
+  try {
+    const log = gh(['run', 'view', String(runId), '--repo', REPO, '--log-failed'], { maxBuffer: 64 * 1024 * 1024 })
+    if (isThrottleOnly(log)) {
+      console.log(`test:integ failed only on a provisioned throughput error: re-running the failed job once (run ${runId})`)
+      gh(['run', 'rerun', String(runId), '--repo', REPO, '--failed'])
+      attempt = 2
+      await sleep(20000)
+      await poll()
+    }
+  } catch (e) { console.log(`throttle re-run skipped (${String(e.message || e).split('\n')[0]})`); if (attempt > 1) state = 'could-not-run' /* re-run started but unreadable: never revert on that */ }
+}
 const act = postMergeAction(state, afterRevert)
 console.log(JSON.stringify({ pr, sha, state, action: act }))
 // Once per merged PR: one marker comment with the verdict (nothing for could-not-run); a re-run finds the marker and posts nothing.

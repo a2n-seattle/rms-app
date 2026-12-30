@@ -11,10 +11,9 @@ on:
   # below) on demand, without needing a throwaway PR to trigger it.
   workflow_dispatch:
 
-# e2e exercises the real deployed alpha backend against a single shared fixture item
-# (RMS_TEST_ITEM_ID) -- two runs' e2e steps executing at the same time race on that item's
-# borrow/reservation state. Queue runs instead of letting them overlap; a newer run for the
-# same PR/ref supersedes an in-flight older one rather than piling up.
+# A newer run for the same PR/ref supersedes an in-flight older one rather than piling up.
+# (The e2e job also joins the shared `alpha-live` group, see below: that group, not this one,
+# is what stops two runs' e2e from racing on the shared fixture item.)
 concurrency:
   group: frontend-ci-${{ github.ref }}
   cancel-in-progress: true
@@ -71,6 +70,53 @@ jobs:
       - name: unit test
         working-directory: web
         run: npm run test
+
+  # e2e exercises the real deployed alpha backend against a single shared fixture item
+  # (RMS_TEST_ITEM_ID), and alpha's tables are provisioned at 1 RCU / 1 WCU (GH-455). Two e2e runs
+  # at once race on that item's borrow/reservation state and on the table throughput, and so would an
+  # e2e run next to backend-cd's test:integ or the hourly canary. So this job is in the `alpha-live`
+  # group shared with those two (queued, never cancelled in progress). Lint/build/unit tests stay in
+  # `build-and-test`, outside the group, so they never wait on someone else's e2e.
+  e2e:
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    # No `environment: AmplifyCD`, for the same reason as build-and-test above.
+    concurrency:
+      group: alpha-live
+      cancel-in-progress: false
+
+    strategy:
+      matrix:
+        node-version: [22.x]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: use node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+
+      - name: install root deps (for ampx)
+        # npm install (not ci) to match backend-ci.yml/backend-cd.yml's
+        # existing convention for the root package-lock.json.
+        run: npm install
+
+      - name: generate amplify outputs
+        run: npx ampx generate outputs --app-id "$GEN2_AMPLIFY_APP_ID" --branch alpha --out-dir web
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_REGION: ${{ secrets.AWS_REGION }}
+          GEN2_AMPLIFY_APP_ID: ${{ secrets.GEN2_AMPLIFY_APP_ID }}
+
+      - name: install web/ deps
+        working-directory: web
+        run: npm ci
+
+      - name: build
+        working-directory: web
+        run: npm run build
 
       - name: install playwright browsers
         working-directory: web

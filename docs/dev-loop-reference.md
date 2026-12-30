@@ -17,6 +17,8 @@ The skill (`.claude/skills/dev-loop/SKILL.md`) is the short loop; this is the lo
 ## One PR per issue (jyau-life #943)
 `one-pr.mjs <N> [--pr <M>]` lists every open or merged PR (other than `M`) whose body names `Refs|Closes|Fixes|Resolves #N`; exit 1 means a second PR is refused. Closed (unmerged) PRs and revert PRs (`revert-<m>`) do not count. Extra work becomes a sub-issue of an `epic`.
 
+Throttle re-run (GH-455): when the failed `backend-cd.yml` run's `test:integ` log shows only DynamoDB "provisioned throughput" errors (`isThrottleOnly` in the rules), `post-merge-check.mjs` runs `gh run rerun <id> --failed` once and judges the re-run; a second failure, any other failure or a deploy failure reverts as before, and an unreadable re-run exits 3 without a revert.
+
 ## Post-merge marker
 After a verdict the check posts one comment ending `<!-- post-merge:v1 pr=<M> state=pass|fail -->` on the issue (or the PR when it names no issue). Before the watch it also fast-forwards the main clone (`syncMainClone` in `scripts/dev/lib.mjs`, best effort, never changes an exit code) and runs `npm run build` there when the pull touched `ts-code/` or `package*.json` (`needsRebuild`, `parseSyncResult` in the rules). A re-run finds the marker and posts nothing; a run that could not be checked (exit 3) posts nothing and never reverts. Rule: `postMergeComment` and `hasPostMergeMarker` in `ts-code/__dev__/devloop/rules.ts`.
 

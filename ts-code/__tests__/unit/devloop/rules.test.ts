@@ -3,6 +3,7 @@ import {
     bodyFacts,
     classify,
     decideMerge,
+    isThrottleOnly,
     needsRebuild,
     parseSyncResult,
     postMergeAction,
@@ -195,5 +196,37 @@ describe("parseSyncResult", () => {
         expect(parseSyncResult("not json")).toEqual({ status: "skipped", reason: "unparseable output" })
         expect(parseSyncResult('{"action":"weird"}')).toEqual({ status: "skipped", reason: "unrecognized result" })
         expect(parseSyncResult("null")).toEqual({ status: "skipped", reason: "unrecognized result" })
+    })
+})
+
+describe("isThrottleOnly", () => {
+    const throttle = `  ● Amplify Tests › will run successfully when write apis are called
+
+    Error: add-item returned 400: {"error":"The level of configured provisioned throughput for the table was exceeded."}
+
+      at callApi (x.ts:1:1)
+`
+    const other = `  ● Amplify Tests › will list items
+
+    expect(received).toEqual(expected)
+`
+    it("is true when the only failure is a provisioned throughput error", () => {
+        expect(isThrottleOnly(`PASS\n${throttle}\nTests: 1 failed, 3 passed`)).toBe(true)
+        expect(isThrottleOnly(`${throttle}\n${throttle}`)).toBe(true)
+    })
+    it("ignores console blocks that mention the retry", () => {
+        const consoleBlock = "  ● Console\n\n    console.warn\n      add-item: provisioned throughput exceeded, retry 1/4 in 1000ms\n"
+        expect(isThrottleOnly(`${consoleBlock}\n${throttle}`)).toBe(true)
+        expect(isThrottleOnly(`${consoleBlock}\nTests: 3 passed`)).toBe(false)
+    })
+    it("is false with any other failure", () => {
+        expect(isThrottleOnly(`${throttle}\n${other}`)).toBe(false)
+        expect(isThrottleOnly(other)).toBe(false)
+    })
+    it("is false for a deploy failure, a suite that did not run, or an empty log", () => {
+        expect(isThrottleOnly("Error: CloudFormation stack failed: provisioned throughput")).toBe(false)
+        expect(isThrottleOnly("  ● Test suite failed to run\n\n provisioned throughput")).toBe(false)
+        expect(isThrottleOnly("")).toBe(false)
+        expect(isThrottleOnly("  \n")).toBe(false)
     })
 })
