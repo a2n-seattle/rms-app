@@ -11,11 +11,11 @@ async function resolvedRetry(client: DDBClient): Promise<{ maxAttempts: number, 
 }
 
 test('defaults to more attempts and adaptive retry so throttled calls back off instead of failing (GH-405)', async () => {
-    expect(DEFAULT_DDB_CONFIG).toEqual({ maxAttempts: 6, retryMode: "adaptive" })
+    expect(DEFAULT_DDB_CONFIG).toEqual({ maxAttempts: 7, retryMode: "adaptive" })
 
     const client: DDBClient = new DDBClient({ region: "us-west-2" })
 
-    await expect(resolvedRetry(client)).resolves.toEqual({ maxAttempts: 6, retryMode: "adaptive" })
+    await expect(resolvedRetry(client)).resolves.toEqual({ maxAttempts: 7, retryMode: "adaptive" })
 })
 
 test('lets callers override the retry defaults', async () => {

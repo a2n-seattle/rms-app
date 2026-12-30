@@ -13,11 +13,13 @@ import {
  * Retry settings for every DynamoDB call (GH-405). alpha's tables are provisioned at 1 RCU/1 WCU,
  * so bursts of reads routinely get ProvisionedThroughputExceededException; the SDK default is 3
  * attempts with no client-side rate limiting, which isn't enough to ride that out. "adaptive"
- * mode backs off exponentially and also slows our own request rate once throttling is seen, and
- * 6 attempts keeps the worst-case total comfortably inside the Lambda's 25s timeout.
+ * mode backs off exponentially and also slows our own request rate once throttling is seen.
+ * GH-466: 6 attempts still let throttle bursts reach the UI in the e2e run. The SDK waits a random
+ * delay up to min(20s, 100ms * 2^attempt) between attempts, so the worst-case total is about 6s for
+ * 6 attempts, 12.6s for 7 and 25.4s for 8; 7 is the most that stays inside the Lambda's 25s timeout.
  */
 export const DEFAULT_DDB_CONFIG: DynamoDBClientConfig = {
-    maxAttempts: 6,
+    maxAttempts: 7,
     retryMode: "adaptive"
 }
 
