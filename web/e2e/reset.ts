@@ -1,7 +1,7 @@
 import { Amplify } from "aws-amplify"
 import { fetchAuthSession, signIn, signOut } from "aws-amplify/auth"
 import outputs from "../amplify_outputs.json"
-import { resetFixtureState, RmsCall } from "../lib/e2eReset"
+import { resetFixtureState, RmsCall, sweepE2EData } from "../lib/e2eReset"
 
 /**
  * Signs in as the e2e test user straight against Cognito/API Gateway (no browser) and resets
@@ -9,7 +9,7 @@ import { resetFixtureState, RmsCall } from "../lib/e2eReset"
  * sites: a reset that can't run is logged, not fatal, so it can't turn a flaky network blip
  * into a red suite.
  */
-export async function resetE2EFixture(): Promise<void> {
+export async function resetE2EFixture(options: { sweep?: boolean } = {}): Promise<void> {
     const email = process.env.RMS_TEST_USER_EMAIL
     const password = process.env.RMS_TEST_USER_PASSWORD
     const itemId = process.env.RMS_TEST_ITEM_ID
@@ -39,6 +39,13 @@ export async function resetE2EFixture(): Promise<void> {
             throw new Error(body.error ?? `e2e reset: ${path} failed with status ${response.status}`)
         }
         return body
+    }
+
+    if (options.sweep) {
+        const swept = await sweepE2EData(call, itemId)
+        if (swept.batches.length > 0 || swept.subItems.length > 0 || swept.failed.length > 0) {
+            console.log(`e2e sweep: deleted ${swept.batches.length} batch(es), ${swept.subItems.length} sub-item(s); ${swept.failed.length} failure(s)`)
+        }
     }
 
     const summary = await resetFixtureState(call, sub, itemId)

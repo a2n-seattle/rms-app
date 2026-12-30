@@ -1,5 +1,5 @@
 import { test, expect } from "./fixtures"
-import { cancelReservation, waitVisible } from "./cleanup"
+import { cancelReservation, waitVisible, WRITE_WAIT_MS } from "./cleanup"
 
 /**
  * Extend reservation: login -> reserve the test item -> extend it from the
@@ -61,7 +61,7 @@ test("reserve, then extend it from the dashboard's Scheduled tab", async ({ page
                     await page.goto("/dashboard?tab=scheduled")
                     return row.isVisible()
                 },
-                { timeout: 15000, intervals: [2000] }
+                { timeout: WRITE_WAIT_MS, intervals: [2000] }
             )
             .toBe(true)
 
@@ -110,7 +110,7 @@ test("reserve, then extend it from the dashboard's Scheduled tab", async ({ page
                     }
                     return endTimeCell.textContent()
                 },
-                { timeout: 15000, intervals: [2000] }
+                { timeout: WRITE_WAIT_MS, intervals: [2000] }
             )
             .not.toBe(originalEndTimeText)
     } finally {

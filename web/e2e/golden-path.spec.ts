@@ -1,5 +1,5 @@
 import { test, expect } from "./fixtures"
-import { waitVisible } from "./cleanup"
+import { waitVisible, WRITE_WAIT_MS } from "./cleanup"
 
 /**
  * Golden path: login -> browse -> borrow -> return, run against the real
@@ -42,7 +42,7 @@ test("login, browse, borrow, and return an item", async ({ page }) => {
         // As of GH-353, `borrower` is a Cognito sub, not the user's email -- the item
         // detail page no longer displays TEST_EMAIL anywhere, so confirm the borrowed
         // state via the "Return" button appearing instead.
-        await expect(page.getByRole("button", { name: "Return" })).toBeVisible({ timeout: 15000 })
+        await expect(page.getByRole("button", { name: "Return" })).toBeVisible({ timeout: WRITE_WAIT_MS })
     } finally {
         const returnButton = page.getByRole("button", { name: "Return" })
         if (await waitVisible(returnButton)) {
@@ -50,5 +50,5 @@ test("login, browse, borrow, and return an item", async ({ page }) => {
         }
     }
 
-    await expect(page.getByText("(available)")).toBeVisible({ timeout: 15000 })
+    await expect(page.getByText("(available)")).toBeVisible({ timeout: WRITE_WAIT_MS })
 })
