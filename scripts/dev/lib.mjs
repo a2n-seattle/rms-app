@@ -8,7 +8,6 @@ import { createRequire } from 'node:module'
 export const REPO = process.env.GITHUB_REPO || 'a2n-seattle/rms-app'
 export const BASE = 'alpha'
 export const CLAUDE_DIR = process.env.DEV_CLAUDE_DIR || path.join(os.homedir(), '.claude')
-export const KILL_SWITCH = path.join(CLAUDE_DIR, 'auto-merge.off') // Jeremy's; this code never creates it
 export const MARK = '<!-- auto-merge:v1'
 const require = createRequire(import.meta.url)
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..', '..')

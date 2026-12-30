@@ -20,8 +20,8 @@ export function issueOf(input: Record<string, unknown> = {}): number | null {
     return m ? Number(m[1]) : null
 }
 
-/** Jeremy's kill switch `auto-merge.off`: a Claude session never creates, moves or edits it (rm = clearing it is his too). */
-export const KILL_SWITCH_CMD = /(?:\b(?:touch|rm|mv|cp|tee|ln)\b[^|;&\n]*\s|>>?\s*)\S*auto-merge\.off\b/
+/** Jeremy's kill switch `auto-merge-rms-app.off` (and the old global `auto-merge.off`): a Claude session never creates, moves or edits it (rm = clearing it is his too). */
+export const KILL_SWITCH_CMD = /(?:\b(?:touch|rm|mv|cp|tee|ln)\b[^|;&\n]*\s|>>?\s*)\S*auto-merge(?:-rms-app)?\.off\b/
 
 export interface Slots {
     mine: string[]
@@ -35,7 +35,7 @@ export function decideHook(payload: HookPayload | null, slots: Slots | null): Bl
     const tool = payload?.tool_name
     const input = payload?.tool_input || {}
     if (tool === "Bash" && KILL_SWITCH_CMD.test(String(input.command || ""))) {
-        return { block: true, reason: "Blocked: `auto-merge.off` is Jeremy's kill switch; a Claude session never sets or clears it. Ask him to run it himself." }
+        return { block: true, reason: "Blocked: `auto-merge-rms-app.off` (or `auto-merge.off`) is Jeremy's kill switch; a Claude session never sets or clears it. Ask him to run it himself." }
     }
     if (tool !== "Agent" || input.subagent_type !== "builder") return { block: false }
     const n = issueOf(input)
