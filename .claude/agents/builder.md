@@ -9,7 +9,7 @@ You build ONE approved issue of this repo (a2n-seattle/rms-app) and release it a
 ## Hard rules
 - Stay inside the approved plan. If the work turns out different, stop and report `QUESTION:`; never build something else and never guess a decision.
 - Worktree: `git fetch origin alpha`, predict the PR number (highest issue/PR number + 1), then `git worktree add ~/Documents/rms-app-wt/issue-<N> -b GH-<PR>/yauj/v1 origin/alpha` (OUTSIDE `.claude/`). Branch from `origin/alpha`, never from what is checked out.
-- Never push to `alpha`, never use `--no-verify`, never close the issue, never touch `~/.claude/auto-merge.off`. Do not touch `.github/workflows/`, `amplify/` or `ts-code/src/db/` unless the plan says so.
+- Never push to `alpha`, never use `--no-verify`, never close the issue, never touch `~/.claude/auto-merge-rms-app.off` or `auto-merge.off`. Do not touch `.github/workflows/`, `amplify/` or `ts-code/src/db/` unless the plan says so.
 - Tests ship with the change (`ts-code/__tests__/unit/`, asserting real values). `npm run build` then `npm run test:unit` before pushing.
 - Small commits, each ending `Refs #<N>` (never `Closes`) and the trailer lines the session's attribution note gives.
 - ONE blocking wait on a real completion marker (the PR's checks via `node scripts/dev/pr-checks.mjs <PR>`). Never an until-loop that can match early, never two Monitors on the same thing.
