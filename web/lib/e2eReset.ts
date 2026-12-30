@@ -28,6 +28,47 @@ async function collect<T>(call: RmsCall, path: string, borrower: string): Promis
     return all
 }
 
+export interface ReservationRow {
+    id: string
+    itemIds: string[]
+    borrower?: string
+}
+
+/**
+ * Ids of the e2e user's reservations that include the fixture item. A row whose borrower is
+ * present and is someone else's is never selected (the list is already per borrower; this is a
+ * second guard so a wrong listing can never cancel another user's reservation).
+ */
+export function selectFixtureReservations(reservations: ReservationRow[], borrower: string, itemId: string): string[] {
+    return reservations
+        .filter((r) => r.itemIds.includes(itemId) && (r.borrower === undefined || r.borrower === borrower))
+        .map((r) => r.id)
+}
+
+/** Reservation ids are `<creation epoch ms>-<item id>` (CreateReservation.getUniqueId). */
+const RESERVATION_ID = /^(\d+)-/
+
+/**
+ * Stale e2e reservations for the sweep (GH-462): only rows made by the e2e user (`borrower`)
+ * whose itemIds are exactly the fixture item, created before `now` (so a concurrently running
+ * spec's own reservation is never matched). Anything else, including multi-item reservations
+ * and other borrowers, is left alone.
+ */
+export function selectStaleFixtureReservations(
+    reservations: ReservationRow[],
+    borrower: string,
+    fixtureItemId: string,
+    now: number
+): string[] {
+    return reservations
+        .filter((r) => r.borrower === borrower && r.itemIds.length === 1 && r.itemIds[0] === fixtureItemId)
+        .filter((r) => {
+            const match = RESERVATION_ID.exec(r.id)
+            return match !== null && Number(match[1]) < now
+        })
+        .map((r) => r.id)
+}
+
 export interface ResetSummary {
     returned: string[]
     cancelled: string[]
@@ -44,8 +85,8 @@ export async function resetFixtureState(call: RmsCall, borrower: string, itemId:
         })
     }
 
-    const reservations = await collect<{ id: string; itemIds: string[] }>(call, "list-reservations", borrower)
-    const toCancel = reservations.filter((r) => r.itemIds.includes(itemId)).map((r) => r.id)
+    const reservations = await collect<ReservationRow>(call, "list-reservations", borrower)
+    const toCancel = selectFixtureReservations(reservations, borrower, itemId)
     for (const id of toCancel) {
         await call("delete-reservation", { id })
     }
@@ -89,6 +130,7 @@ export function selectStaleFamilySubItems(
 export interface SweepSummary {
     batches: string[]
     subItems: string[]
+    reservations: string[]
     failed: string[]
 }
 
@@ -103,8 +145,13 @@ async function collectAll<T>(call: RmsCall, path: string): Promise<T[]> {
     return all
 }
 
-export async function sweepE2EData(call: RmsCall, fixtureItemId: string, now: number = Date.now()): Promise<SweepSummary> {
-    const summary: SweepSummary = { batches: [], subItems: [], failed: [] }
+export async function sweepE2EData(
+    call: RmsCall,
+    fixtureItemId: string,
+    now: number = Date.now(),
+    borrower?: string
+): Promise<SweepSummary> {
+    const summary: SweepSummary = { batches: [], subItems: [], reservations: [], failed: [] }
     const attempt = async (label: string, path: string, input: object, done: string[], id: string) => {
         try {
             await call(path, input)
@@ -133,6 +180,18 @@ export async function sweepE2EData(call: RmsCall, fixtureItemId: string, now: nu
     } catch (error) {
         summary.failed.push("list-items")
         console.warn("e2e sweep: list-items failed:", error)
+    }
+
+    if (borrower) {
+        try {
+            const reservations = await collect<ReservationRow>(call, "list-reservations", borrower)
+            for (const id of selectStaleFixtureReservations(reservations, borrower, fixtureItemId, now)) {
+                await attempt(`delete-reservation ${id}`, "delete-reservation", { id }, summary.reservations, id)
+            }
+        } catch (error) {
+            summary.failed.push("list-reservations")
+            console.warn("e2e sweep: list-reservations failed:", error)
+        }
     }
 
     return summary
