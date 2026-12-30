@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation"
 import { getSession } from "@/lib/session"
+import { decodeRouteParam } from "@/lib/routeParam"
 import { getItem } from "@/lib/api/getItem"
 import { createReservation } from "@/lib/api/createReservation"
 import { borrowFromSchedule } from "@/lib/api/borrowFromSchedule"
@@ -20,7 +21,8 @@ export default async function ResourceDetailPage({ params }: { params: Promise<{
         return null
     }
 
-    const { id } = await params
+    const { id: rawId } = await params
+    const id = decodeRouteParam(rawId)
     const { main, items, ownerDisplayName, borrowerDisplayNames } = await getItem(session.idToken, { key: id })
     const borrowerNames: Record<string, string> = Object.fromEntries(
         items

@@ -1,4 +1,5 @@
 import { getSession } from "@/lib/session"
+import { decodeRouteParam } from "@/lib/routeParam"
 import { getItem } from "@/lib/api/getItem"
 import { borrowItem } from "@/lib/api/borrowItem"
 import { returnItem } from "@/lib/api/returnItem"
@@ -21,7 +22,9 @@ export default async function SubItemDetailPage({ params }: { params: Promise<{ 
         return null
     }
 
-    const { id, subId } = await params
+    const { id: rawId, subId: rawSubId } = await params
+    const id = decodeRouteParam(rawId)
+    const subId = decodeRouteParam(rawSubId)
     const { main, items, ownerDisplayName, borrowerDisplayNames } = await getItem(session.idToken, { key: subId })
     const instance = items.find((i) => i.id === subId)
     const instanceIndex = items.findIndex((i) => i.id === subId)
