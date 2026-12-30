@@ -63,3 +63,28 @@ test('will fail when id is missing', async () => {
         api.execute({ name: TestConstants.NAME_2 })
     ).rejects.toThrow("Missing required field 'id'")
 })
+
+
+test('will set description and location on a family row that never had them', async () => {
+    const seed: any = JSON.parse(JSON.stringify(DBSeed.ONE_NAME))
+    delete seed.main[TestConstants.ID].description
+    delete seed.main[TestConstants.ID].location
+    const dbClient: LocalDBClient = new LocalDBClient(seed)
+    const api: UpdateItem = new UpdateItem(dbClient)
+    const mainTable: MainTable = new MainTable(dbClient)
+    const spy = jest.spyOn(dbClient, "update")
+
+    await api.execute({ id: TestConstants.ID, name: TestConstants.NAME_2, description: TestConstants.DESCRIPTION_2, location: TestConstants.LOCATION_2 })
+
+    await expect(mainTable.get(TestConstants.ID)).resolves.toMatchObject({
+        name: TestConstants.NAME_2,
+        nameKey: TestConstants.NAME_2.toLowerCase(),
+        description: TestConstants.DESCRIPTION_2,
+        location: TestConstants.LOCATION_2
+    })
+    // name, nameKey, description and location must not carry the attribute_exists guard
+    expect(spy).toHaveBeenCalledTimes(4)
+    for (const call of spy.mock.calls) {
+        expect(call[0].ConditionExpression).toBeUndefined()
+    }
+})

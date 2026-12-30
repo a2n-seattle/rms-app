@@ -45,8 +45,14 @@ export class DeleteReservation {
                     return this.performAllFVAs(input)
                         .then(() => this.scheduleTable.get(input.id))
                         .then((schedule: ScheduleSchema) => {
+                            if (!schedule && input.borrower) {
+                                // The row is already gone (e.g. an earlier delete stopped before the index
+                                // step): the row no longer says whose index holds the id, so the caller
+                                // names the borrower and the index entry is still cleaned up (GH-464).
+                                return this.userTable.removeReserved(input.borrower, input.id)
+                            }
                             return this.scheduleTable.delete(input.id)
-                                .then(() => schedule ? this.userTable.removeReserved(schedule.borrower, input.id) : Promise.resolve())
+                                .then(() => this.userTable.removeReserved(schedule.borrower, input.id))
                         })
                         .then(() => `Successfully deleted reservation '${input.id.toString()}'.`)
             },
@@ -65,5 +71,7 @@ export class DeleteReservation {
 }
 
 export interface DeleteReservationInput {
-    id?: string
+    id?: string,
+    /** Only used when the schedule row is already gone, to still clear the borrower's index entry. */
+    borrower?: string
 }

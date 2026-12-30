@@ -65,14 +65,31 @@ export class CreateReservation {
                 return this.performAllFVAs(input)
                 .then(() => this.getUniqueId(input.ids[0].toString()))
                 .then((id: string) => {
-                    return this.scheduleTable
-                        .create(id, input.borrower, input.ids, input.startTime, input.endTime, input.notes)
-                        .then(() => this.userTable.addReserved(input.borrower, id))
+                    // Index first, row second (GH-464): the listing reads the user's `reserved` index, so
+                    // a stray index id with no row is skipped harmlessly, whereas a row with no index id
+                    // is invisible to the listing yet still blocks borrows. If the row write fails, the id
+                    // is taken back out of the index (best effort; never masks the original error).
+                    return this.userTable.addReserved(input.borrower, id)
+                        .then(() => this.scheduleTable
+                            .create(id, input.borrower, input.ids, input.startTime, input.endTime, input.notes)
+                            .catch((error: unknown) => this.rollbackIndex(input.borrower, id)
+                                .then((): string => { throw error }))
+                        )
                         .then(() => id)
                 })
             },
             CreateReservation.NAME, this.metrics
         )
+    }
+
+    /**
+     * Best-effort undo of the index write after a failed row write. If the row did land (the failure
+     * came after the put), the id stays in the index so the row is not orphaned. Never rejects.
+     */
+    private rollbackIndex(borrower: string, id: string): Promise<void> {
+        return this.scheduleTable.get(id)
+            .then((row: ScheduleSchema) => row ? undefined : this.userTable.removeReserved(borrower, id))
+            .then((): void => undefined, (): void => undefined)
     }
 
     /**

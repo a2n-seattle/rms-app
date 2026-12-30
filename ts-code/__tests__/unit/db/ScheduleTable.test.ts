@@ -219,3 +219,26 @@ test('updateEndTime ignores a stale schedule id left on an item after its Schedu
         table.updateEndTime(TestConstants.RESERVATION_ID, TestTimestamps.END_DATE + 1000)
     ).resolves.toEqual(TestConstants.RESERVATION_ID)
 })
+
+
+test('listByBorrower skips an index id whose schedule row is missing', async () => {
+    const seed: any = {
+        main: {}, items: {}, batch: {}, tags: {}, history: {},
+        schedule: {
+            "present": { id: "present", borrower: TestConstants.BORROWER, itemIds: [], startTime: 0, endTime: 1 }
+        },
+        transactions: {},
+        user: { [TestConstants.BORROWER]: { id: TestConstants.BORROWER, owned: [], reserved: ["gone-1", "present", "gone-2"], borrowed: [], history: [] } }
+    }
+    const table: ScheduleTable = new ScheduleTable(new LocalDBClient(seed))
+
+    await expect(table.listByBorrower(TestConstants.BORROWER)).resolves.toEqual({
+        items: [seed.schedule["present"]],
+        nextPageToken: undefined
+    })
+    // a stale id does not eat into `limit`
+    await expect(table.listByBorrower(TestConstants.BORROWER, 1)).resolves.toEqual({
+        items: [seed.schedule["present"]],
+        nextPageToken: expect.any(String)
+    })
+})
