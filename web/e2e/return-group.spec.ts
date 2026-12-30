@@ -1,5 +1,5 @@
 import { test, expect } from "./fixtures"
-import { cleanupReturn, resolveFamilyId } from "./cleanup"
+import { cleanupReturn, resolveFamilyId, WRITE_WAIT_MS } from "./cleanup"
 
 /**
  * Batched return: login -> borrow the test item via the resource basket
@@ -36,7 +36,7 @@ test("borrow via basket, return via the batched group confirmation with a condit
     // exercises -- resolve the family id first, then visit that page directly.
     const familyId = await resolveFamilyId(page, TEST_ITEM_ID!)
     await page.goto(`/items/${encodeURIComponent(familyId)}`)
-    await expect(page.getByRole("button", { name: /Borrow Selected/ })).toBeVisible({ timeout: 15000 })
+    await expect(page.getByRole("button", { name: /Borrow Selected/ })).toBeVisible({ timeout: WRITE_WAIT_MS })
     const returnBy = new Date(Date.now() + 60 * 60 * 1000)
     const toLocalInputValue = (d: Date) => d.toISOString().slice(0, 16)
     await page.locator('input[name="returnBy"]').fill(toLocalInputValue(returnBy))
@@ -56,7 +56,7 @@ test("borrow via basket, return via the batched group confirmation with a condit
         // getByRole("link", { name: "Return" }) ambiguously matches both.
         await page.goto(`/items/${encodeURIComponent(TEST_ITEM_ID!)}`)
         const returnLink = page.locator('a[href^="/return-group/"]')
-        await expect(returnLink).toBeVisible({ timeout: 15000 })
+        await expect(returnLink).toBeVisible({ timeout: WRITE_WAIT_MS })
         await returnLink.click()
 
         await expect(page).toHaveURL(/\/return-group\//)
@@ -71,7 +71,7 @@ test("borrow via basket, return via the batched group confirmation with a condit
                     await page.reload()
                     return confirmButton.isVisible()
                 },
-                { timeout: 15000, intervals: [2000] }
+                { timeout: WRITE_WAIT_MS, intervals: [2000] }
             )
             .toBe(true)
 
@@ -109,5 +109,5 @@ test("borrow via basket, return via the batched group confirmation with a condit
         await cleanupReturn(page)
     }
 
-    await expect(page.getByText("(available)")).toBeVisible({ timeout: 15000 })
+    await expect(page.getByText("(available)")).toBeVisible({ timeout: WRITE_WAIT_MS })
 })

@@ -1,5 +1,5 @@
 import { test, expect } from "./fixtures"
-import { waitVisible } from "./cleanup"
+import { waitVisible, WRITE_WAIT_MS } from "./cleanup"
 
 /**
  * Item/sub-item CRUD (GH-363): login -> create a new item (family + first
@@ -59,7 +59,7 @@ test("create, edit, and delete an item and its sub-items", async ({ page }) => {
     const familyId = decodeURIComponent(match[1])
 
     try {
-        await expect(page.getByText(`${familyName} 1`, { exact: true })).toBeVisible({ timeout: 15000 })
+        await expect(page.getByText(`${familyName} 1`, { exact: true })).toBeVisible({ timeout: WRITE_WAIT_MS })
 
         // Add a second sub-item from the family page, confirm it gets the next numbered default.
         await page.goto(`/items/${encodeURIComponent(familyId)}`)
@@ -71,7 +71,7 @@ test("create, edit, and delete an item and its sub-items", async ({ page }) => {
             page.waitForResponse((response) => response.request().method() === "POST" && response.url() === addSubItemUrl),
             addSubItemDialog.getByRole("button", { name: "Add sub-item" }).click(),
         ])
-        await expect(page.getByText(`${familyName} 2`, { exact: true })).toBeVisible({ timeout: 15000 })
+        await expect(page.getByText(`${familyName} 2`, { exact: true })).toBeVisible({ timeout: WRITE_WAIT_MS })
 
         // Edit the family's location. This is UpdateItem's first-ever invocation in this
         // environment (unlike AddItem, already warm from the create + add-sub-item steps
@@ -85,7 +85,7 @@ test("create, edit, and delete an item and its sub-items", async ({ page }) => {
             page.getByRole("button", { name: "Save" }).click(),
         ])
         await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 30000 })
-        await expect(page.getByText("Updated Location").first()).toBeVisible({ timeout: 15000 })
+        await expect(page.getByText("Updated Location").first()).toBeVisible({ timeout: WRITE_WAIT_MS })
 
         // Edit the second sub-item's friendly name -- UpdateSubItem's first-ever invocation
         // here too, same cold-start rationale as the family edit above.
@@ -99,7 +99,7 @@ test("create, edit, and delete an item and its sub-items", async ({ page }) => {
             page.getByRole("button", { name: "Save" }).click(),
         ])
         await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 30000 })
-        await expect(page.getByText("Renamed Sub-item").first()).toBeVisible({ timeout: 15000 })
+        await expect(page.getByText("Renamed Sub-item").first()).toBeVisible({ timeout: WRITE_WAIT_MS })
 
         // Delete the first sub-item (not the last, so the family survives).
         const firstRowEdit = page.getByRole("button", { name: `Edit ${familyName} 1` })
@@ -110,8 +110,8 @@ test("create, edit, and delete an item and its sub-items", async ({ page }) => {
             page.waitForResponse((response) => response.request().method() === "POST" && response.url() === deleteSubItemUrl),
             page.getByRole("button", { name: "Confirm delete" }).click(),
         ])
-        await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 15000 })
-        await expect(page.getByText(`${familyName} 1`, { exact: true })).toHaveCount(0, { timeout: 15000 })
+        await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: WRITE_WAIT_MS })
+        await expect(page.getByText(`${familyName} 1`, { exact: true })).toHaveCount(0, { timeout: WRITE_WAIT_MS })
 
         // Delete the last remaining sub-item's family entirely -- cascades and redirects to
         // /browse.
@@ -123,7 +123,7 @@ test("create, edit, and delete an item and its sub-items", async ({ page }) => {
             page.waitForResponse((response) => response.request().method() === "POST" && response.url() === deleteItemUrl),
             page.getByRole("button", { name: "Confirm delete" }).click(),
         ])
-        await expect(page).toHaveURL(/\/browse/, { timeout: 15000 })
+        await expect(page).toHaveURL(/\/browse/, { timeout: WRITE_WAIT_MS })
     } finally {
         // Best-effort cleanup: if an earlier assertion failed before the family got deleted,
         // don't leave it stuck around for later runs -- deleting every remaining sub-item
@@ -143,5 +143,5 @@ test("create, edit, and delete an item and its sub-items", async ({ page }) => {
         }
     }
 
-    await expect(page.getByText(familyName)).toHaveCount(0, { timeout: 15000 })
+    await expect(page.getByText(familyName)).toHaveCount(0, { timeout: WRITE_WAIT_MS })
 })

@@ -1,5 +1,5 @@
 import { test, expect } from "./fixtures"
-import { cancelReservation } from "./cleanup"
+import { cancelReservation, WRITE_WAIT_MS } from "./cleanup"
 
 /**
  * Cancel-with-confirm: login -> reserve the test item -> on the dashboard's
@@ -52,7 +52,7 @@ test("clicking Cancel opens a confirm dialog; only Confirm cancel removes the re
                     await page.goto("/dashboard")
                     return alert.isVisible()
                 },
-                { timeout: 15000, intervals: [2000] }
+                { timeout: WRITE_WAIT_MS, intervals: [2000] }
             )
             .toBe(true)
 
@@ -72,7 +72,7 @@ test("clicking Cancel opens a confirm dialog; only Confirm cancel removes the re
             page.waitForResponse((response) => response.request().method() === "POST"),
             page.getByRole("button", { name: "Confirm cancel" }).click(),
         ])
-        await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 15000 })
+        await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: WRITE_WAIT_MS })
     } finally {
         const alert = page.locator('[data-testid="upcoming-alert"]', { hasText: notes })
         await cancelReservation(alert)
@@ -97,7 +97,7 @@ test("Scheduled tab row shows both Extend and Cancel; Cancel there removes the r
                     await page.goto("/dashboard?tab=scheduled")
                     return row.isVisible()
                 },
-                { timeout: 15000, intervals: [2000] }
+                { timeout: WRITE_WAIT_MS, intervals: [2000] }
             )
             .toBe(true)
 
@@ -116,7 +116,7 @@ test("Scheduled tab row shows both Extend and Cancel; Cancel there removes the r
                     await page.goto("/dashboard?tab=scheduled")
                     return row.isVisible()
                 },
-                { timeout: 15000, intervals: [2000] }
+                { timeout: WRITE_WAIT_MS, intervals: [2000] }
             )
             .toBe(false)
     } finally {

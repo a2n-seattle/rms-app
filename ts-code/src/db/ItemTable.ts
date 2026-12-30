@@ -202,17 +202,23 @@ export class ItemTable {
         condition?: string
     ): Promise<string> {
         return this.updateBorrowStatus(id, borrower, action, borrowGroupId)
-            .then((familyId: string) => this.mainTable.get(familyId)
-                .then((main: MainSchema) =>
-                    this.createHistoryEntry(main?.name ?? familyId, id, borrower, action, notes, condition)))
+            .then(({ familyId, main }) =>
+                this.createHistoryEntry(main?.name ?? familyId, id, borrower, action, notes, condition))
     }
 
+    /**
+     * Flips the borrower fields in ONE UpdateItem (the items table is provisioned at 1 WCU, so
+     * the old three-to-four sequential field updates were the bulk of a borrow/return's
+     * latency). The condition on the current borrower keeps the old guard: a concurrent change
+     * between the read and the write fails instead of being overwritten. The family row (read
+     * only, needed for the history entry's display name) is fetched alongside the write.
+     */
     private updateBorrowStatus(
         id: string,
         borrower: string,
         action: "borrow" | "return",
         borrowGroupId?: string
-    ): Promise<string> {
+    ): Promise<{ familyId: string, main: MainSchema }> {
         const expectedBorrower: string = (action === "borrow") ? "" : borrower
         const nextBorrower: string = (action === "borrow") ? borrower : ""
 
@@ -232,14 +238,56 @@ export class ItemTable {
                 this.assertExpectedBorrower(entry.borrower, expectedBorrower, action)
 
                 const curEpochMs: number = Date.now()
-                return this.setItemField(id, "borrower", nextBorrower)
-                    .then(() => (action === "borrow")
-                        ? this.setItemField(id, "borrowTime", curEpochMs).then(() => this.setItemField(id, "returnTime", 0))
-                        : this.setItemField(id, "returnTime", curEpochMs))
-                    .then(() => (action === "borrow" && borrowGroupId)
-                        ? this.setItemField(id, "borrowGroupId", borrowGroupId)
-                        : (action === "return" ? this.removeItemField(id, "borrowGroupId") : Promise.resolve()))
-                    .then(() => entry.familyId)
+                const names: { [k: string]: string } = { "#borrower": "borrower" }
+                const values: { [k: string]: string | number } = { ":borrower": nextBorrower, ":expected": expectedBorrower }
+                let setExpr: string = "#borrower = :borrower"
+                let removeExpr: string = ""
+                if (action === "borrow") {
+                    names["#borrowTime"] = "borrowTime"
+                    names["#returnTime"] = "returnTime"
+                    values[":borrowTime"] = curEpochMs
+                    values[":returnTime"] = 0
+                    setExpr += ", #borrowTime = :borrowTime, #returnTime = :returnTime"
+                    if (borrowGroupId) {
+                        names["#borrowGroupId"] = "borrowGroupId"
+                        values[":borrowGroupId"] = borrowGroupId
+                        setExpr += ", #borrowGroupId = :borrowGroupId"
+                    }
+                } else {
+                    names["#returnTime"] = "returnTime"
+                    values[":returnTime"] = curEpochMs
+                    setExpr += ", #returnTime = :returnTime"
+                    names["#borrowGroupId"] = "borrowGroupId"
+                    removeExpr = " REMOVE #borrowGroupId"
+                }
+
+                const updateParams: UpdateCommandInput = {
+                    TableName: ITEMS_TABLE,
+                    Key: {
+                        "id": id
+                    },
+                    UpdateExpression: `SET ${setExpr}${removeExpr}`,
+                    ConditionExpression: "#borrower = :expected",
+                    ExpressionAttributeNames: names,
+                    ExpressionAttributeValues: values
+                }
+                const write: Promise<any> = this.client.update(updateParams)
+                    .catch((error: Error) => {
+                        if (error?.name !== "ConditionalCheckFailedException") {
+                            throw error
+                        }
+                        // Someone else changed the borrower after our read: report it the same
+                        // way the pre-check does, using the borrower as it is now.
+                        return this.client.get(itemSearchParams).then((fresh: GetCommandOutput) => {
+                            if (!fresh.Item) {
+                                throw Error(`Couldn't find item ${id} in the database.`)
+                            }
+                            this.assertExpectedBorrower((fresh.Item as ItemsSchema).borrower, expectedBorrower, action)
+                            throw error
+                        })
+                    })
+                return Promise.all([write, this.mainTable.get(entry.familyId)])
+                    .then(([, main]: [any, MainSchema]) => ({ familyId: entry.familyId, main }))
             })
     }
 
@@ -258,37 +306,6 @@ export class ItemTable {
                     + `which isn't equal to the specified borrower of '${expectedBorrower}'.`)
             }
         }
-    }
-
-    private setItemField(id: string, key: string, val: string | number): Promise<any> {
-        const updateParams: UpdateCommandInput = {
-            TableName: ITEMS_TABLE,
-            Key: {
-                "id": id
-            },
-            UpdateExpression: "SET #key = :val",
-            ExpressionAttributeNames: {
-                "#key": key
-            },
-            ExpressionAttributeValues: {
-                ":val": val
-            }
-        }
-        return this.client.update(updateParams)
-    }
-
-    private removeItemField(id: string, key: string): Promise<any> {
-        const updateParams: UpdateCommandInput = {
-            TableName: ITEMS_TABLE,
-            Key: {
-                "id": id
-            },
-            UpdateExpression: "REMOVE #key",
-            ExpressionAttributeNames: {
-                "#key": key
-            }
-        }
-        return this.client.update(updateParams)
     }
 
     /**

@@ -1,5 +1,5 @@
 import { test, expect } from "./fixtures"
-import { waitVisible } from "./cleanup"
+import { waitVisible, WRITE_WAIT_MS } from "./cleanup"
 
 /**
  * GH-356 regression: borrowing an already-borrowed item must show an inline error message,
@@ -53,7 +53,7 @@ test("borrowing an already-borrowed item shows an inline error instead of crashi
             page.waitForResponse((response) => response.request().method() === "POST"),
             page.getByRole("button", { name: "Borrow" }).click(),
         ])
-        await expect(page.getByRole("button", { name: "Return" })).toBeVisible({ timeout: 15000 })
+        await expect(page.getByRole("button", { name: "Return" })).toBeVisible({ timeout: WRITE_WAIT_MS })
 
         // Tab 2: submits its stale "Borrow" form against the now-already-borrowed item.
         // BorrowItem rejects with "Unable to borrow item: Item is currently being borrowed by

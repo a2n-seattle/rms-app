@@ -1,5 +1,5 @@
 import { test, expect } from "./fixtures"
-import { waitVisible } from "./cleanup"
+import { waitVisible, WRITE_WAIT_MS } from "./cleanup"
 
 /**
  * Batch CRUD (GH-364): login -> create a batch containing the shared test
@@ -39,14 +39,14 @@ test("create a batch, confirm it, then delete it", async ({ page }) => {
             page.waitForResponse((response) => response.request().method() === "POST"),
             createDialog.getByRole("button", { name: "Create batch" }).click(),
         ])
-        await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 15000 })
+        await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: WRITE_WAIT_MS })
 
         const batchLink = page.getByRole("link", { name: batchName, exact: true })
-        await expect(batchLink).toBeVisible({ timeout: 15000 })
+        await expect(batchLink).toBeVisible({ timeout: WRITE_WAIT_MS })
         await batchLink.click()
 
         await expect(page).toHaveURL(new RegExp(`/batches/${encodeURIComponent(batchName)}`))
-        await expect(page.getByRole("link", { name: TEST_ITEM_ID! }).first()).toBeVisible({ timeout: 15000 })
+        await expect(page.getByRole("link", { name: TEST_ITEM_ID! }).first()).toBeVisible({ timeout: WRITE_WAIT_MS })
 
         await page.getByRole("button", { name: "Delete batch" }).click()
         const deleteDialog = page.getByRole("dialog", { name: "Delete batch?" })
@@ -56,7 +56,7 @@ test("create a batch, confirm it, then delete it", async ({ page }) => {
             deleteDialog.getByRole("button", { name: "Confirm delete" }).click(),
         ])
 
-        await expect(page).toHaveURL(/\/batches$/, { timeout: 15000 })
+        await expect(page).toHaveURL(/\/batches$/, { timeout: WRITE_WAIT_MS })
         await expect(page.getByRole("link", { name: batchName, exact: true })).toHaveCount(0)
     } finally {
         // Best-effort cleanup: if an earlier assertion failed before the batch got deleted,

@@ -19,6 +19,13 @@ import { Locator, Page, expect } from "@playwright/test"
  * fixture item stuck. Match the group-return link by its href prefix instead, which is
  * unambiguous regardless.
  */
+/**
+ * Budget for anything that waits on a borrow/return write to show up. Measured on `alpha`
+ * (GH-458): borrow/return Lambdas average 5-6s with a max of ~25s (1 WCU tables), so the old
+ * 15s raced the tail. 30s covers the max; it stays well inside the 120s per-test timeout.
+ */
+export const WRITE_WAIT_MS = 30000
+
 function returnControl(page: Page) {
     return page.getByRole("button", { name: "Return" }).or(page.locator('a[href^="/return-group/"]'))
 }
@@ -30,7 +37,7 @@ function returnControl(page: Page) {
 // ahead of the page's own hydration, so a control that was genuinely about to render read
 // as absent and cleanup silently skipped it -- exactly what left the shared fixture item
 // stuck borrowed. waitFor() actually polls.
-export async function waitVisible(locator: Locator, timeout = 15000): Promise<boolean> {
+export async function waitVisible(locator: Locator, timeout = WRITE_WAIT_MS): Promise<boolean> {
     return locator
         .waitFor({ state: "visible", timeout })
         .then(() => true)
@@ -38,7 +45,7 @@ export async function waitVisible(locator: Locator, timeout = 15000): Promise<bo
 }
 
 /** Whether the fixture item is currently borrowed, on whichever item detail page `page` is on. */
-export async function isBorrowed(page: Page, timeout = 15000): Promise<boolean> {
+export async function isBorrowed(page: Page, timeout = WRITE_WAIT_MS): Promise<boolean> {
     return waitVisible(returnControl(page), timeout)
 }
 
@@ -88,7 +95,7 @@ export async function cleanupReturn(page: Page): Promise<void> {
     }
 
     const returnLink = page.locator('a[href^="/return-group/"]')
-    if (!(await waitVisible(returnLink, 15000))) {
+    if (!(await waitVisible(returnLink, WRITE_WAIT_MS))) {
         return
     }
     await returnLink.click()
@@ -106,7 +113,7 @@ export async function cleanupReturn(page: Page): Promise<void> {
                     await page.reload()
                     return confirmButton.isVisible()
                 },
-                { timeout: 15000, intervals: [2000] }
+                { timeout: WRITE_WAIT_MS, intervals: [2000] }
             )
             .toBe(true)
     } catch {
