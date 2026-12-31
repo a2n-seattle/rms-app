@@ -10,6 +10,7 @@ const os = require('node:os')
 const path = require('node:path')
 const crypto = require('node:crypto')
 const express = require('express')
+const rateLimit = require('express-rate-limit')
 
 const HOST = '127.0.0.1'
 const DEFAULT_PORT = 2468
@@ -54,29 +55,14 @@ const VENDOR_DIR = path.join(__dirname, 'vendor', 'board')
 // Life serves public/ at /, shared/ at /shared and the matter-js build at /vendor/matter-js; the vendored copy keeps those source paths.
 const MOUNTS = [['/dev', 'public/dev'], ['/assets', 'public/assets'], ['/shared', 'shared'], ['/vendor/matter-js', 'node_modules/matter-js/build']]
 
-/** A fixed-window limiter per client address (this site is local, so it only guards against a runaway page or script). */
-function rateLimit({ limit = 600, windowMs = 60000, now = Date.now } = {}) {
-  const hits = new Map()
-  return (req, res, next) => {
-    const t = now(), key = req.ip || 'local', h = hits.get(key)
-    if (!h || t - h.start >= windowMs) {
-      if (hits.size > 1000) hits.clear()
-      hits.set(key, { start: t, n: 1 })
-      return next()
-    }
-    if (++h.n > limit) return res.status(429).json({ error: 'too many requests' })
-    next()
-  }
-}
-
 const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c])
 
-function createApp({ token, file = statusFile(), normalize = normalizer(), vendorDir = VENDOR_DIR } = {}) {
+function createApp({ token, file = statusFile(), normalize = normalizer(), vendorDir = VENDOR_DIR, limit = 600 } = {}) {
   const secret = token || loadToken()
   const app = express()
   app.disable('x-powered-by')
-  const limiter = rateLimit()
-  app.use(limiter)
+  // this site is local; the limit only guards against a runaway page or script (and keeps CodeQL's rate-limit rule satisfied)
+  app.use(rateLimit({ windowMs: 60000, limit, standardHeaders: true, legacyHeaders: false }))
   const page = path.join(vendorDir, 'public', 'dev', 'index.html')
   const vendored = () => fs.existsSync(page)
   app.get('/', (req, res, next) => (vendored() ? res.sendFile(page) : next()))
@@ -119,4 +105,4 @@ if (require.main === module) {
   server.on('error', (e) => { console.error(`dev site: ${e.message}`); process.exit(1) })
 }
 
-module.exports = { rateLimit, VENDOR_DIR, MOUNTS, HOST, DEFAULT_PORT, createApp, start, loadToken, tokenFile, statusFile }
+module.exports = { VENDOR_DIR, MOUNTS, HOST, DEFAULT_PORT, createApp, start, loadToken, tokenFile, statusFile }

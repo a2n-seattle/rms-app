@@ -167,24 +167,18 @@ describe("dev site serves the vendored board", () => {
 
 describe("dev site rate limit", () => {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const { rateLimit } = require(path.join(root, "dev-site", "server.js"))
-    it("lets `limit` requests per window through, answers 429 after, and starts a new window", () => {
-        let t = 1000
-        const mw = rateLimit({ limit: 2, windowMs: 100, now: () => t })
-        const res = () => {
-            const r: any = { code: 200 }
-            r.status = (c: number) => ((r.code = c), r)
-            r.json = () => r
-            return r
+    const site = require(path.join(root, "dev-site", "server.js"))
+    it("answers 429 once a client passes the limit", async () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rms-dev-rl-"))
+        const server = site.start({ port: 0, token: "t".repeat(40), file: path.join(dir, "s.json"), normalize: normalizeStatus, vendorDir: path.join(dir, "none"), limit: 2 })
+        await new Promise((r) => server.once("listening", r))
+        const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+        try {
+            const codes = [(await fetch(`${base}/api/dev/status`)).status, (await fetch(`${base}/api/dev/status`)).status, (await fetch(`${base}/api/dev/status`)).status]
+            expect(codes).toEqual([404, 404, 429])
+        } finally {
+            await new Promise((r) => server.close(r))
+            fs.rmSync(dir, { recursive: true, force: true })
         }
-        const hit = () => {
-            const r = res()
-            let passed = false
-            mw({ ip: "1.2.3.4" }, r, () => (passed = true))
-            return { passed, code: r.code }
-        }
-        expect([hit(), hit(), hit()]).toEqual([{ passed: true, code: 200 }, { passed: true, code: 200 }, { passed: false, code: 429 }])
-        t += 100
-        expect(hit()).toEqual({ passed: true, code: 200 })
     })
 })
