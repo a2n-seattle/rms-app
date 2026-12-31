@@ -1,4 +1,5 @@
 import { getSession } from "@/lib/session"
+import { decodeRouteParam } from "@/lib/routeParam"
 import { getBorrowGroup } from "@/lib/api/getBorrowGroup"
 import { returnItem } from "@/lib/api/returnItem"
 import { redirect } from "next/navigation"
@@ -12,7 +13,8 @@ export default async function ReturnGroupPage({ params }: { params: Promise<{ gr
         return null
     }
 
-    const { groupId } = await params
+    const { groupId: rawGroupId } = await params
+    const groupId = decodeRouteParam(rawGroupId)
     const { items } = await getBorrowGroup(session.idToken, { borrowGroupId: groupId })
 
     async function returnAction(_prevState: ActionState, formData: FormData): Promise<ActionState> {

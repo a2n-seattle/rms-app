@@ -42,9 +42,9 @@ export async function resetE2EFixture(options: { sweep?: boolean } = {}): Promis
     }
 
     if (options.sweep) {
-        const swept = await sweepE2EData(call, itemId)
-        if (swept.batches.length > 0 || swept.subItems.length > 0 || swept.failed.length > 0) {
-            console.log(`e2e sweep: deleted ${swept.batches.length} batch(es), ${swept.subItems.length} sub-item(s); ${swept.failed.length} failure(s)`)
+        const swept = await sweepE2EData(call, itemId, Date.now(), sub)
+        if (swept.batches.length > 0 || swept.subItems.length > 0 || swept.reservations.length > 0 || swept.failed.length > 0) {
+            console.log(`e2e sweep: deleted ${swept.batches.length} batch(es), ${swept.subItems.length} sub-item(s), ${swept.reservations.length} reservation(s); ${swept.failed.length} failure(s)`)
         }
     }
 

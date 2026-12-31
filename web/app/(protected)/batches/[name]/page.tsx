@@ -1,4 +1,5 @@
 import { getSession } from "@/lib/session"
+import { decodeRouteParam } from "@/lib/routeParam"
 import { getBatch } from "@/lib/api/getBatch"
 import { deleteBatch } from "@/lib/api/deleteBatch"
 import { redirect } from "next/navigation"
@@ -14,7 +15,8 @@ export default async function BatchDetailPage({ params }: { params: Promise<{ na
         return null
     }
 
-    const { name } = await params
+    const { name: rawName } = await params
+    const name = decodeRouteParam(rawName)
     const entries = await getBatch(session.idToken, { name })
 
     async function deleteBatchAction(_prevState: ActionState, formData: FormData): Promise<ActionState> {
