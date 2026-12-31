@@ -189,16 +189,10 @@ export class LocalDBClient implements DBClient {
                 const row: any = this.getTable(params.TableName)[Object.values(params.Key)[0]]
                 const names: { [k: string]: string } = params.ExpressionAttributeNames ?? {}
                 const values: { [k: string]: any } = params.ExpressionAttributeValues ?? {}
-                if (params.ConditionExpression) {
-                    const m: RegExpMatchArray | null = params.ConditionExpression.match(/^(#\w+) = (:\w+)$/)
-                    if (!m) {
-                        throw Error("Unsupported ConditionExpression: " + params.ConditionExpression)
-                    }
-                    if (row[names[m[1]]] !== values[m[2]]) {
-                        const error: Error = new Error("The conditional request failed")
-                        error.name = "ConditionalCheckFailedException"
-                        throw error
-                    }
+                if (params.ConditionExpression && !this.evalCondition(params.ConditionExpression, row, names, values)) {
+                    const error: Error = new Error("The conditional request failed")
+                    error.name = "ConditionalCheckFailedException"
+                    throw error
                 }
                 const [setPart, removePart] = params.UpdateExpression.substring(4).split(" REMOVE ")
                 for (const assignment of setPart.split(", ")) {
@@ -243,6 +237,38 @@ export class LocalDBClient implements DBClient {
                 ScannedCount: page.length,
                 ...(lastEvaluatedKey ? { LastEvaluatedKey: lastEvaluatedKey } : {})
             }
+        })
+    }
+
+    /**
+     * The ConditionExpression subset this repo uses: terms joined by top-level " AND ", where a term
+     * is "#a = :v", "size(#a) = :v", "attribute_not_exists(#a)" or a parenthesised group of those
+     * joined by " OR ".
+     */
+    private evalCondition(
+        expr: string,
+        row: any,
+        names: { [k: string]: string },
+        values: { [k: string]: any }
+    ): boolean {
+        const term = (raw: string): boolean => {
+            const t: string = raw.trim()
+            let m: RegExpMatchArray | null
+            if ((m = t.match(/^(#\w+) = (:\w+)$/))) {
+                return row[names[m[1]]] === values[m[2]]
+            }
+            if ((m = t.match(/^size\((#\w+)\) = (:\w+)$/))) {
+                const attr: any = row[names[m[1]]]
+                return (Array.isArray(attr) || typeof attr === "string") && attr.length === values[m[2]]
+            }
+            if ((m = t.match(/^attribute_not_exists\((#\w+)\)$/))) {
+                return row[names[m[1]]] === undefined
+            }
+            throw Error("Unsupported ConditionExpression: " + expr)
+        }
+        return expr.split(" AND ").every((part: string) => {
+            const group: string = part.trim().replace(/^\((.*)\)$/, "$1")
+            return group.split(" OR ").some(term)
         })
     }
 

@@ -1,4 +1,5 @@
 import { MAIN_TABLE, ITEMS_TABLE, ItemsSchema, HistorySchema, HISTORY_TABLE, MainSchema } from "./Schemas";
+import { HistoryChunks, ITEM_HISTORY_CAP } from "./HistoryChunks"
 import { DBClient } from "../injection/db/DBClient"
 import { MainTable } from "./MainTable"
 import { DeleteCommandInput, GetCommandInput, GetCommandOutput, PutCommandInput, PutCommandOutput, UpdateCommandInput } from "@aws-sdk/lib-dynamodb"
@@ -6,10 +7,13 @@ import { DeleteCommandInput, GetCommandInput, GetCommandOutput, PutCommandInput,
 export class ItemTable {
     private readonly client: DBClient
     private readonly mainTable: MainTable
+    private readonly chunks: HistoryChunks
 
     public constructor(client: DBClient) {
         this.client = client
         this.mainTable = new MainTable(client)
+        // item chunk rows live in the history table: ListItems scans the items table (GH-469)
+        this.chunks = new HistoryChunks(client, ITEMS_TABLE, HISTORY_TABLE, ITEM_HISTORY_CAP)
     }
 
     /**
@@ -123,13 +127,15 @@ export class ItemTable {
      * Get item by id
      */
     public get(
-        id: string
+        id: string,
+        consistentRead: boolean = false
     ): Promise<ItemsSchema> {
         const params: GetCommandInput = {
             TableName: ITEMS_TABLE,
             Key: {
                 "id": id
-            }
+            },
+            ...(consistentRead ? { ConsistentRead: true } : {})
         }
         return this.client.get(params)
             .then((output: GetCommandOutput) => output.Item as ItemsSchema)
@@ -202,8 +208,8 @@ export class ItemTable {
         condition?: string
     ): Promise<string> {
         return this.updateBorrowStatus(id, borrower, action, borrowGroupId)
-            .then(({ familyId, main }) =>
-                this.createHistoryEntry(main?.name ?? familyId, id, borrower, action, notes, condition))
+            .then(({ familyId, main, item }) =>
+                this.createHistoryEntry(main?.name ?? familyId, id, borrower, action, notes, condition, item))
     }
 
     /**
@@ -218,7 +224,7 @@ export class ItemTable {
         borrower: string,
         action: "borrow" | "return",
         borrowGroupId?: string
-    ): Promise<{ familyId: string, main: MainSchema }> {
+    ): Promise<{ familyId: string, main: MainSchema, item: ItemsSchema }> {
         const expectedBorrower: string = (action === "borrow") ? "" : borrower
         const nextBorrower: string = (action === "borrow") ? borrower : ""
 
@@ -287,7 +293,7 @@ export class ItemTable {
                         })
                     })
                 return Promise.all([write, this.mainTable.get(entry.familyId)])
-                    .then(([, main]: [any, MainSchema]) => ({ familyId: entry.familyId, main }))
+                    .then(([, main]: [any, MainSchema]) => ({ familyId: entry.familyId, main, item: entry }))
             })
     }
 
@@ -319,7 +325,8 @@ export class ItemTable {
         borrower: string,
         action: "borrow" | "return",
         notes: string,
-        condition?: string
+        condition: string | undefined,
+        row: ItemsSchema
     ): Promise<string> {
         const curEpochMs: number = Date.now()
         const key: string = `${curEpochMs}-${id}`
@@ -338,22 +345,10 @@ export class ItemTable {
             Item: item
         }
 
-        const updateMainParams: UpdateCommandInput = {
-            TableName: ITEMS_TABLE,
-            Key: {
-                "id": id
-            },
-            UpdateExpression: "SET #key = list_append(#key, :val)",
-            ExpressionAttributeNames: {
-                "#key": "history"
-            },
-            ExpressionAttributeValues: {
-                ":val": [key]
-            }
-        }
-
         return this.client.put(addHistoryParams)
-            .then(() => this.client.update(updateMainParams))
+            // the item row was read by updateBorrowStatus (history is untouched by the borrower flip);
+            // rollover is conditional on its length, so a stale copy is re-read once, not trusted
+            .then(() => this.chunks.append(id, row, key, () => this.get(id, true)))
             .then(() => key)
     }
 }

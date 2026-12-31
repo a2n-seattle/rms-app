@@ -106,3 +106,72 @@ test('will return no items when the borrower has no UserTable row yet', async ()
         nextPageToken: undefined
     })
 })
+
+// GH-469: chunked history. Entries e1..e12 oldest-first; e1-e4 in chunk 1, e5-e8 in chunk 2, e9-e12 recent.
+function chunkedSeed(overrides: { chunks?: any, dropChunk2?: boolean, recent?: string[] } = {}): any {
+    const entry = (n: number) => ({ id: `e${n}`, name: "x", itemId: "x", borrower: TestConstants.BORROWER, action: "borrow", notes: "", timestamp: n })
+    const history: any = {}
+    for (let n = 1; n <= 12; n++) { history[`e${n}`] = entry(n) }
+    const user: any = {
+        [TestConstants.BORROWER]: {
+            id: TestConstants.BORROWER, owned: [], reserved: [], borrowed: [],
+            history: overrides.recent ?? ["e9", "e10", "e11", "e12"], historyChunks: 2
+        },
+        [`${TestConstants.BORROWER}#history#1`]: { id: `${TestConstants.BORROWER}#history#1`, ids: ["e1", "e2", "e3", "e4"] },
+        ...(overrides.dropChunk2 ? {} : { [`${TestConstants.BORROWER}#history#2`]: { id: `${TestConstants.BORROWER}#history#2`, ids: ["e5", "e6", "e7", "e8"] } })
+    }
+    return { main: {}, items: {}, batch: {}, tags: {}, history, schedule: {}, transactions: {}, user }
+}
+
+async function allPages(api: ListHistory, limit: number): Promise<string[][]> {
+    const pages: string[][] = []
+    let pageToken: string | undefined
+    do {
+        const r = await api.execute({ borrower: TestConstants.BORROWER, limit, pageToken })
+        expect(r.truncated).toBe(true)
+        pages.push(r.items.map((i) => i.id))
+        pageToken = r.nextPageToken
+    } while (pageToken)
+    return pages
+}
+
+test('chunked history pages newest-first across the recent list and chunks with no gap or duplicate', async () => {
+    const api = new ListHistory(new LocalDBClient(chunkedSeed()))
+    // limit 3 straddles both boundaries (4 per segment)
+    expect(await allPages(api, 3)).toEqual([["e12", "e11", "e10"], ["e9", "e8", "e7"], ["e6", "e5", "e4"], ["e3", "e2", "e1"]])
+    // limit 4 ends exactly on every boundary
+    expect(await allPages(new ListHistory(new LocalDBClient(chunkedSeed())), 4)).toEqual([["e12", "e11", "e10", "e9"], ["e8", "e7", "e6", "e5"], ["e4", "e3", "e2", "e1"]])
+    // one big page
+    expect(await allPages(new ListHistory(new LocalDBClient(chunkedSeed())), 50)).toEqual([["e12", "e11", "e10", "e9", "e8", "e7", "e6", "e5", "e4", "e3", "e2", "e1"]])
+})
+
+test('an id present in both the recent list and a chunk (failed rollover) shows once', async () => {
+    const api = new ListHistory(new LocalDBClient(chunkedSeed({ recent: ["e8", "e9", "e10", "e11", "e12"] })))
+    const pages = await allPages(api, 50)
+    expect(pages[0]).toEqual(["e12", "e11", "e10", "e9", "e8", "e7", "e6", "e5", "e4", "e3", "e2", "e1"])
+})
+
+test('a missing chunk row gives a short page, not an error, and paging continues past it', async () => {
+    const api = new ListHistory(new LocalDBClient(chunkedSeed({ dropChunk2: true })))
+    const pages: string[][] = []
+    let pageToken: string | undefined
+    do {
+        const r = await api.execute({ borrower: TestConstants.BORROWER, limit: 6, pageToken })
+        pages.push(r.items.map((i) => i.id))
+        pageToken = r.nextPageToken
+    } while (pageToken)
+    expect(pages).toEqual([["e12", "e11", "e10", "e9"], ["e4", "e3", "e2", "e1"]])
+})
+
+test('truncated is omitted when there are no chunks', async () => {
+    const r = await new ListHistory(new LocalDBClient(DBSeed.TWO_NAMES_ONE_BATCH_BORROWED)).execute({ borrower: TestConstants.BORROWER })
+    expect(r.truncated).toBeUndefined()
+})
+
+test('a pre-chunks {offset} page token still pages the recent list', async () => {
+    const api = new ListHistory(new LocalDBClient(chunkedSeed()))
+    const token = Buffer.from(JSON.stringify({ offset: 2 })).toString("base64")
+    const r = await api.execute({ borrower: TestConstants.BORROWER, limit: 2, pageToken: token })
+    expect(r.items.map((i) => i.id)).toEqual(["e10", "e9"])
+    expect(JSON.parse(Buffer.from(r.nextPageToken!, "base64").toString())).toEqual({ chunk: 2, offset: 0 })
+})

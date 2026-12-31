@@ -16,6 +16,8 @@ import { TabList, Tab } from "@/components/ui/Tabs"
 import { ActionForm } from "@/components/ui/ActionForm"
 import { DeleteReservationButton } from "./DeleteReservationButton"
 import { BorrowedItemsTable } from "./BorrowedItemsTable"
+import { HistoryTable } from "./HistoryTable"
+import { loadHistoryPage } from "@/lib/actions/history"
 import styles from "./dashboard.module.css"
 
 type DashboardTab = "borrowed" | "owned" | "scheduled" | "history"
@@ -219,35 +221,7 @@ export default async function DashboardPage({
                     (!history || history.items.length === 0 ? (
                         <p className={styles.empty}>No history yet.</p>
                     ) : (
-                        <Table>
-                            <thead>
-                                <tr>
-                                    <th>Item</th>
-                                    <th>Action</th>
-                                    <th>When</th>
-                                    <th>Notes</th>
-                                    <th>Condition</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {history.items.map((entry) => (
-                                    <tr key={entry.id}>
-                                        <td>
-                                            <a
-                                                href={`/items/${encodeURIComponent(entry.itemId)}`}
-                                                className={styles.itemLink}
-                                            >
-                                                {entry.itemId}
-                                            </a>
-                                        </td>
-                                        <td>{entry.action}</td>
-                                        <td>{new Date(entry.timestamp).toLocaleString()}</td>
-                                        <td className={styles.notes}>{entry.notes || "—"}</td>
-                                        <td className={styles.notes}>{entry.condition || "—"}</td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </Table>
+                        <HistoryTable first={history} loadPage={loadHistoryPage} />
                     ))}
             </Card>
         </div>
