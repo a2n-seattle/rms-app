@@ -68,7 +68,7 @@ export function assemble(raw: Raw, gov: GovernorInput, now: number): Obj | null 
             priority: ["high", "medium", "low"].find((p) => l.includes(`priority-${p}`)) || null,
             t,
             pr: pr
-                ? { number: pr.number, url: pr.url, mergeClass: mergeClassOf(pr.body), body: String(pr.body || "").replace(/<!--[\s\S]*?-->/g, "").trim(), verified: checksGreen(pr.statusCheckRollup), mergeable: pr.mergeable === "MERGEABLE", draft: pr.isDraft === true }
+                ? { number: pr.number, url: pr.url, mergeClass: mergeClassOf(pr.body), body: String(pr.body || "").trim(), verified: checksGreen(pr.statusCheckRollup), mergeable: pr.mergeable === "MERGEABLE", draft: pr.isDraft === true }
                 : null,
         }
         if (mr) item.merged = { number: (mr as Obj).number, latest: (mr as Obj).number === latestMerged }
