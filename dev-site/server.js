@@ -76,12 +76,13 @@ function createApp({ token, file = statusFile(), normalize = normalizer(), vendo
   const app = express()
   app.disable('x-powered-by')
   const limiter = rateLimit()
+  app.use(limiter)
   const page = path.join(vendorDir, 'public', 'dev', 'index.html')
   const vendored = () => fs.existsSync(page)
-  app.get('/', limiter, (req, res, next) => (vendored() ? res.sendFile(page) : next()))
+  app.get('/', (req, res, next) => (vendored() ? res.sendFile(page) : next()))
   for (const [url, dir] of MOUNTS) {
     const serve = express.static(path.join(vendorDir, dir), { index: false })
-    app.use(url, limiter, (req, res, next) => (vendored() ? serve(req, res, next) : next()))
+    app.use(url, (req, res, next) => (vendored() ? serve(req, res, next) : next()))
   }
   app.get('/', (_req, res) => {
     const record = readRecord(file)
