@@ -345,7 +345,7 @@ $('boxes').addEventListener('click', (e) => {
 });
 // issue #575: ONE right-side Managers panel (not one per repo box); its pill sits in the page's filter bar
 const mgrPanel = window.LifeChatRender ? mountManagerPanel({ confirm: confirmDialog }) : null;
-if (mgrPanel) $('refresh').after(mgrPanel.button);
+if (mgrPanel) document.body.append(mgrPanel.button);
 const repoNames = () => orderRepos((data?.pipes || []).map((p) => p.repo), (mac?.devManagers || []).map((d) => d.name));
 
 // On a wide screen the boxes sit side by side: their header, manager and stats parts get the same height so the pipelines (and every stage in them) line up across the row.

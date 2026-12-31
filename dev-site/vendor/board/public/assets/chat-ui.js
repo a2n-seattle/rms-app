@@ -133,6 +133,85 @@ export const sendKey = (e) =>
     e.key === "Enter" && Boolean(e.metaKey || e.ctrlKey) && !e.isComposing;
 
 /**
+ * @typedef {object} ListEdit
+ * @property {string} text the whole text after the edit
+ * @property {number} caret where the caret goes
+ * @property {number} from start of the replaced span in the OLD text
+ * @property {number} to end of the replaced span in the OLD text
+ * @property {string} insert what replaces that span
+ */
+
+const LIST_ITEM = /^([ \t]*)(\d+)([.)])([ \t]+)(.*)$/;
+
+/**
+ * Return in a numbered list (issue #1050): the next line starts with the next number and the items after it in the same list are renumbered; Return on an item that holds only its number ends the list. A list is the run of consecutive lines with the same indent and a `1.` or `1)` marker.
+ * @param {string} text
+ * @param {number} start selection start
+ * @param {number} end selection end
+ * @returns {ListEdit | null} null when the caret is not in a list item (the browser's own new line)
+ */
+export function continueList(text, start, end) {
+    if (start !== end) return null;
+    const lineStart = text.lastIndexOf("\n", start - 1) + 1;
+    const nl = text.indexOf("\n", start);
+    const lineEnd = nl === -1 ? text.length : nl;
+    const m = LIST_ITEM.exec(text.slice(lineStart, lineEnd));
+    if (!m) return null;
+    const [, indent, digits, mark, gap, rest] = m;
+    // inside the indent, the number or the marker: a plain new line
+    if (start - lineStart < indent.length + digits.length + mark.length + 1) return null;
+    if (rest.trim() === "") {
+        return {
+            text: text.slice(0, lineStart) + text.slice(lineEnd),
+            caret: lineStart,
+            from: lineStart,
+            to: lineEnd,
+            insert: "",
+        };
+    }
+    let number = Number(digits) + 1;
+    const head = `\n${indent}${number}${mark}${gap.charAt(0)}`;
+    const after = text.slice(start, lineEnd);
+    let tail = "";
+    let to = lineEnd;
+    let pos = lineEnd;
+    while (pos < text.length) {
+        const nextEnd = text.indexOf("\n", pos + 1);
+        const stop = nextEnd === -1 ? text.length : nextEnd;
+        const n = LIST_ITEM.exec(text.slice(pos + 1, stop));
+        if (!n || n[1] !== indent) break;
+        number += 1;
+        tail += `\n${indent}${number}${n[3]}${n[4]}${n[5]}`;
+        to = stop;
+        pos = stop;
+    }
+    const insert = head + after + tail;
+    return {
+        text: text.slice(0, start) + insert + text.slice(to),
+        caret: start + head.length,
+        from: start,
+        to,
+        insert,
+    };
+}
+
+/**
+ * Applies a list edit to a text box as ONE undo step where the browser allows it, and tells the page (input event) so the box grows and a draft is kept.
+ * @param {HTMLTextAreaElement} input
+ * @param {ListEdit} edit
+ * @returns {void}
+ */
+function applyListEdit(input, edit) {
+    input.setSelectionRange(edit.from, edit.to);
+    const done = document.execCommand("insertText", false, edit.insert);
+    if (!done || input.value !== edit.text) {
+        input.value = edit.text;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    input.setSelectionRange(edit.caret, edit.caret);
+}
+
+/**
  * The phone panel's box from the visual viewport: the top rounded down and the bottom rounded up, so the panel's bottom is never above the viewport's (no gap above the keyboard).
  * @param {{ offsetTop: number, height: number } | null | undefined} vv
  * @param {number} innerWidth
@@ -475,6 +554,21 @@ export function composer({ input, onSubmit, label = "Send" }) {
     };
     input.addEventListener("input", grow);
     input.addEventListener("keydown", (e) => {
+        if (
+            e.key === "Enter" &&
+            !e.shiftKey &&
+            !e.altKey &&
+            !e.metaKey &&
+            !e.ctrlKey &&
+            !e.isComposing
+        ) {
+            const edit = continueList(input.value, input.selectionStart, input.selectionEnd);
+            if (edit) {
+                e.preventDefault();
+                applyListEdit(input, edit);
+                return;
+            }
+        }
         if (!sendKey(e)) return;
         e.preventDefault();
         form.requestSubmit();

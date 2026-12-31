@@ -81,7 +81,7 @@
 /* the plan / PR text of a ball's dialog: plain text, scrolls inside the dialog (issue #392) */
 .dev-text{white-space:pre-wrap;overflow-wrap:anywhere;max-height:28vh;overflow:auto;padding:8px 10px;margin:8px 0;border:1px solid var(--line);border-radius:var(--radius-card);background:var(--surface-2);font-size:.8125rem;line-height:1.4}
 /* issues #507, #575: the Managers panel is the Local chat's .chatpanel (style.css) with a pill <select> in its header; only the Managers pill's dot and the note are its own */
-.mgr-dot{display:inline-block;width:8px;height:8px;margin-left:6px;border-radius:50%;background:var(--blue)}.mgr-dot[data-kind=needs]{background:var(--danger)}.mgr-dot[hidden]{display:none}
+.mgr-dot{position:absolute;top:2px;right:2px;display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--blue)}.mgr-dot[data-kind=needs]{background:var(--danger)}.mgr-dot[hidden]{display:none}
 .mgrpanel .mgr-strip{display:grid;gap:6px;max-height:96px;overflow-y:auto;padding:0 12px 8px}.mgrpanel .mgr-strip[hidden],.mgrpanel .mgr-agentbar[hidden]{display:none}.mgrpanel .mgr-tap{width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer}.mgrpanel .mgr-agentbar{align-items:center;gap:8px}
 .mgrpanel .mgr-login{display:grid;gap:6px;padding:0 12px 8px}.mgrpanel .mgr-login[hidden]{display:none}.mgrpanel .mgr-login p{margin:0}.mgrpanel .mgr-login input{min-width:0;flex:1 1 8rem}
 .mgrpanel .mgr-note{margin:0}.mgrpanel .mgr-note:empty{display:none}

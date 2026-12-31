@@ -256,7 +256,10 @@ export function ballActions(b, ctx = {}) {
 }
 // Plan, PR and ship comments are markdown written by Claude: shown as plain text (the page escapes it), with the markup marks dropped.
 export function plainText(md) {
-  return String(md ?? '').replace(/\r\n/g, '\n').replace(/<!--[\s\S]*?-->/g, '').replace(/^#{1,6}\s+/gm, '').replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '$1 ($2)')
+  let t = String(md ?? '').replace(/\r\n/g, '\n');
+  // One pass can leave a new comment behind (`<!<!-- x -->-->`), so repeat until the text stops changing (at most 10 passes).
+  for (let i = 0; i < 10; i++) { const n = t.replace(/<!--[\s\S]*?-->/g, ''); if (n === t) break; t = n; }
+  return t.replace(/<!--|-->/g, '').replace(/^#{1,6}\s+/gm, '').replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '$1 ($2)')
     .replace(/\*\*|__|`/g, '').replace(/^\s*[-*]\s+/gm, '- ').replace(/\n{3,}/g, '\n\n').trim();
 }
 // The part of a PR body the dialog shows beyond the summary: its Smoke checks and Merge class sections stay in the text; the Refs line is dropped.

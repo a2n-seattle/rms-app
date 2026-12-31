@@ -160,7 +160,7 @@ export function mountManagerPanel({ names = [], confirm = (title, text, ok, fn) 
   const url = (p, name = current) => `/api/dev/manager/${encodeURIComponent(name)}/${p}`;
 
   const dot = h('i', { class: 'mgr-dot', hidden: true, 'aria-hidden': 'true' });
-  const button = h('button', { type: 'button', class: 'secondary', id: 'mgr-open', 'aria-expanded': 'false', 'aria-controls': 'mgrpanel' }, 'Managers', dot);
+  const button = h('button', { type: 'button', class: 'chatfab', id: 'mgr-open', title: 'Managers', 'aria-label': 'Managers', 'aria-expanded': 'false', 'aria-controls': 'mgrpanel' }, '\u{1F4AC}', dot);   // issue #1076: the page's one chat symbol (the Local chat is not loaded on /dev)
   const select = h('select', { id: 'mgr-select', 'aria-label': 'Manager' });
   const log = h('div', { class: 'chatlog scrollfade', role: 'log', 'aria-live': 'polite', 'aria-label': 'Manager conversation' });
   bindScrollFade(log);
