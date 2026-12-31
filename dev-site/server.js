@@ -54,18 +54,34 @@ const VENDOR_DIR = path.join(__dirname, 'vendor', 'board')
 // Life serves public/ at /, shared/ at /shared and the matter-js build at /vendor/matter-js; the vendored copy keeps those source paths.
 const MOUNTS = [['/dev', 'public/dev'], ['/assets', 'public/assets'], ['/shared', 'shared'], ['/vendor/matter-js', 'node_modules/matter-js/build']]
 
+/** A fixed-window limiter per client address (this site is local, so it only guards against a runaway page or script). */
+function rateLimit({ limit = 600, windowMs = 60000, now = Date.now } = {}) {
+  const hits = new Map()
+  return (req, res, next) => {
+    const t = now(), key = req.ip || 'local', h = hits.get(key)
+    if (!h || t - h.start >= windowMs) {
+      if (hits.size > 1000) hits.clear()
+      hits.set(key, { start: t, n: 1 })
+      return next()
+    }
+    if (++h.n > limit) return res.status(429).json({ error: 'too many requests' })
+    next()
+  }
+}
+
 const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c])
 
 function createApp({ token, file = statusFile(), normalize = normalizer(), vendorDir = VENDOR_DIR } = {}) {
   const secret = token || loadToken()
   const app = express()
   app.disable('x-powered-by')
+  const limiter = rateLimit()
   const page = path.join(vendorDir, 'public', 'dev', 'index.html')
   const vendored = () => fs.existsSync(page)
-  app.get('/', (req, res, next) => (vendored() ? res.sendFile(page) : next()))
+  app.get('/', limiter, (req, res, next) => (vendored() ? res.sendFile(page) : next()))
   for (const [url, dir] of MOUNTS) {
     const serve = express.static(path.join(vendorDir, dir), { index: false })
-    app.use(url, (req, res, next) => (vendored() ? serve(req, res, next) : next()))
+    app.use(url, limiter, (req, res, next) => (vendored() ? serve(req, res, next) : next()))
   }
   app.get('/', (_req, res) => {
     const record = readRecord(file)
@@ -102,4 +118,4 @@ if (require.main === module) {
   server.on('error', (e) => { console.error(`dev site: ${e.message}`); process.exit(1) })
 }
 
-module.exports = { VENDOR_DIR, MOUNTS, HOST, DEFAULT_PORT, createApp, start, loadToken, tokenFile, statusFile }
+module.exports = { rateLimit, VENDOR_DIR, MOUNTS, HOST, DEFAULT_PORT, createApp, start, loadToken, tokenFile, statusFile }

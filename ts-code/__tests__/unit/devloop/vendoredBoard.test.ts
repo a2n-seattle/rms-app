@@ -164,3 +164,27 @@ describe("dev site serves the vendored board", () => {
         expect((await fetch(`${base}/dev/dev.js`)).status).toBe(404)
     })
 })
+
+describe("dev site rate limit", () => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { rateLimit } = require(path.join(root, "dev-site", "server.js"))
+    it("lets `limit` requests per window through, answers 429 after, and starts a new window", () => {
+        let t = 1000
+        const mw = rateLimit({ limit: 2, windowMs: 100, now: () => t })
+        const res = () => {
+            const r: any = { code: 200 }
+            r.status = (c: number) => ((r.code = c), r)
+            r.json = () => r
+            return r
+        }
+        const hit = () => {
+            const r = res()
+            let passed = false
+            mw({ ip: "1.2.3.4" }, r, () => (passed = true))
+            return { passed, code: r.code }
+        }
+        expect([hit(), hit(), hit()]).toEqual([{ passed: true, code: 200 }, { passed: true, code: 200 }, { passed: false, code: 429 }])
+        t += 100
+        expect(hit()).toEqual({ passed: true, code: 200 })
+    })
+})
