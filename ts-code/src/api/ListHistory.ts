@@ -1,7 +1,8 @@
-import { HistorySchema } from "../db/Schemas"
+import { HistorySchema, UserSchema } from "../db/Schemas"
 import { getUntilLimit } from "../db/getUntilLimit"
 import { HistoryTable } from "../db/HistoryTable"
 import { UserTable } from "../db/UserTable"
+import { encodePageToken, decodePageToken } from "../db/PageToken"
 import { DBClient } from "../injection/db/DBClient"
 import { MetricsClient } from "../injection/metrics/MetricsClient"
 import { emitAPIMetrics } from "../metrics/MetricsHelper"
@@ -34,15 +35,74 @@ export class ListHistory {
             () => {
                 return this.performAllFVAs(input)
                     .then(() => this.userTable.get(input.borrower))
-                    .then((user) => getUntilLimit<HistorySchema>(
-                        [...(user?.history ?? [])].reverse(),
-                        (id) => this.historyTable.get(id),
-                        input.limit ?? DEFAULT_PAGE_SIZE,
-                        input.pageToken
-                    ))
+                    .then((user) => this.page(input.borrower, user, input.limit ?? DEFAULT_PAGE_SIZE, input.pageToken))
             },
             ListHistory.NAME, this.metrics
         )
+    }
+
+    /**
+     * Newest-first across the recent list (segment 0) and then the chunk rows from the newest
+     * (`historyChunks`) down to 1 (GH-469). The page token is `{chunk, offset}` (a plain `{offset}`
+     * token from before chunks means chunk 0). An id that sits in both the recent list and a chunk
+     * (a rollover that failed between its two writes) is shown once, from the recent list.
+     */
+    private async page(
+        borrower: string,
+        user: UserSchema | undefined,
+        limit: number,
+        pageToken?: string
+    ): Promise<ListHistoryResult> {
+        const recent: string[] = user?.history ?? []
+        const chunkCount: number = user?.historyChunks ?? 0
+        const inRecent: Set<string> = new Set(recent)
+        const truncated: boolean | undefined = chunkCount > 0 ? true : undefined
+        const token: { chunk?: number, offset?: number } = pageToken ? decodePageToken(pageToken) : {}
+        let chunk: number = Math.min(token.chunk ?? 0, chunkCount)
+        let offset: number = token.offset ?? 0
+        const items: HistorySchema[] = []
+
+        // the segment after `n`, or undefined when `n` was the oldest
+        const after = (n: number): number | undefined => n === 0 ? (chunkCount > 0 ? chunkCount : undefined) : (n > 1 ? n - 1 : undefined)
+        const result = (next?: { chunk: number, offset: number }): ListHistoryResult => ({
+            items,
+            nextPageToken: next ? encodePageToken(next) : undefined,
+            ...(truncated ? { truncated } : {})
+        })
+
+        for (;;) {
+            let ids: string[]
+            if (chunk === 0) {
+                ids = [...recent].reverse()
+            } else {
+                const stored: string[] | undefined = await this.userTable.getHistoryChunk(borrower, chunk)
+                if (!stored) {
+                    // a missing chunk row: end this page short rather than fail; the token moves past it
+                    const next: number | undefined = after(chunk)
+                    return result(next === undefined ? undefined : { chunk: next, offset: 0 })
+                }
+                ids = stored.filter((id) => !inRecent.has(id)).reverse()
+            }
+            const res = await getUntilLimit<HistorySchema>(
+                ids,
+                (id) => this.historyTable.get(id),
+                limit - items.length,
+                offset > 0 ? encodePageToken({ offset }) : undefined
+            )
+            items.push(...res.items)
+            if (res.nextPageToken) {
+                return result({ chunk, offset: decodePageToken(res.nextPageToken).offset })
+            }
+            const next: number | undefined = after(chunk)
+            if (next === undefined) {
+                return result()
+            }
+            if (items.length >= limit) {
+                return result({ chunk: next, offset: 0 })
+            }
+            chunk = next
+            offset = 0
+        }
     }
 
     private performAllFVAs(input: ListHistoryInput): Promise<void> {
@@ -63,5 +123,7 @@ export interface ListHistoryInput {
 
 export interface ListHistoryResult {
     items: HistorySchema[],
-    nextPageToken?: string
+    nextPageToken?: string,
+    /** True when older history sits in chunk rows beyond the recent list; omitted otherwise. */
+    truncated?: boolean
 }

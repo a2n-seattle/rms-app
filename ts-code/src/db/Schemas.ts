@@ -44,7 +44,9 @@ export interface MainSchema {
  * @param borrower Current borrower of item -- Cognito `sub`. Blank if available. Initialized as blank.
  * @param borrowTime Time item was last borrowed (epoch milliseconds). 0 if never borrowed.
  * @param returnTime Time item was last returned (epoch milliseconds). 0 while currently borrowed.
- * @param history List of entries in the history table
+ * @param history Most recent entries in the history table (capped at 50, oldest first)
+ * @param historyChunks How many chunk rows (`<id>#history#<n>` in the history table) hold the
+ *   older ids rolled out of `history`. Missing = 0.
  * @param schedule List of entries in the schedule table [TODO: Implement Schedule]
  * @param borrowGroupId The schedule id BorrowFromSchedule consumed to borrow this item, if
  *   currently borrowed via that path (set on borrow, cleared on return). Lets the batched
@@ -61,6 +63,7 @@ export interface ItemsSchema {
     borrowTime: number,
     returnTime: number,
     history: string[],
+    historyChunks?: number,
     schedule: string[],
     notes: string,
     borrowGroupId?: string
@@ -101,7 +104,8 @@ export interface BatchSchema {
  * @param borrowed ItemsTable ids currently borrowed by this user.
  * @param history HistoryTable ids of every borrow/return entry ever recorded for this user.
  *   Append-only (never removed) -- unlike owned/reserved/borrowed, this is an audit log, not
- *   a "currently" index.
+ *   a "currently" index. Only the newest 100 live here (oldest first); older ids roll into
+ *   chunk rows `<id>#history#<n>` in this table, counted by `historyChunks` (GH-469).
  */
 export const USER_TABLE: string = process.env.STORAGE_USER_NAME
 export interface UserSchema {
@@ -109,7 +113,8 @@ export interface UserSchema {
     owned: string[],
     reserved: string[],
     borrowed: string[],
-    history: string[]
+    history: string[],
+    historyChunks?: number
 }
 
 /**

@@ -1,10 +1,11 @@
 import { USER_TABLE, UserSchema } from "./Schemas"
+import { HistoryChunks, USER_HISTORY_CAP } from "./HistoryChunks"
 import { DBClient } from "../injection/db/DBClient"
 import { GetCommandInput, GetCommandOutput, PutCommandInput, UpdateCommandInput } from "@aws-sdk/lib-dynamodb"
 
 const MAX_REMOVE_ATTEMPTS: number = 5
 
-type ListField = "owned" | "reserved" | "borrowed" | "history"
+type ListField = "owned" | "reserved" | "borrowed"
 
 /**
  * Per-user index of owned/reserved/borrowed item/schedule ids, keyed by Cognito `sub`. Uses
@@ -13,9 +14,11 @@ type ListField = "owned" | "reserved" | "borrowed" | "history"
  */
 export class UserTable {
     private readonly client: DBClient
+    private readonly chunks: HistoryChunks
 
     public constructor(client: DBClient) {
         this.client = client
+        this.chunks = new HistoryChunks(client, USER_TABLE, USER_TABLE, USER_HISTORY_CAP)
     }
 
     /**
@@ -74,7 +77,14 @@ export class UserTable {
 
     /** History is an append-only audit log -- no removeHistory counterpart. */
     public addHistory(id: string, historyId: string): Promise<any> {
-        return this.addToList(id, "history", historyId)
+        // GH-469: the recent list is capped; the oldest ids roll into chunk rows (see HistoryChunks)
+        return this.getOrCreate(id)
+            .then((entry: UserSchema) => this.chunks.append(id, entry, historyId, () => this.get(id, true)))
+    }
+
+    /** One older-history chunk (oldest first), or undefined when its row is missing. */
+    public getHistoryChunk(id: string, n: number): Promise<string[] | undefined> {
+        return this.chunks.readChunk(id, n)
     }
 
     private addToList(id: string, field: ListField, val: string): Promise<any> {
@@ -82,8 +92,8 @@ export class UserTable {
             .then((entry: UserSchema) => {
                 // owned/reserved/borrowed are indexes of ids, not logs: a repeated add (e.g. a retried
                 // borrow) must not leave a duplicate behind, since one removal only clears one copy
-                // (GH-435). `history` is an append-only audit log, so it keeps every entry.
-                if (field !== "history" && (entry[field] ?? []).includes(val)) {
+                // (GH-435). `history` is an append-only audit log, handled by addHistory.
+                if ((entry[field] ?? []).includes(val)) {
                     return
                 }
                 // A row written before a list field existed (e.g. `history`, added with GH-384) has no such
