@@ -62,19 +62,20 @@ function createApp({ token, file = statusFile(), normalize = normalizer(), vendo
   const app = express()
   app.disable('x-powered-by')
   // this site is local; the limit only guards against a runaway page or script (and keeps CodeQL's rate-limit rule satisfied)
-  app.use(rateLimit({ windowMs: 60000, limit, standardHeaders: true, legacyHeaders: false }))
+  const limiter = rateLimit({ windowMs: 60000, limit, standardHeaders: true, legacyHeaders: false })
+  app.use(limiter)
   const page = path.join(vendorDir, 'public', 'dev', 'index.html')
   const vendored = () => fs.existsSync(page)
-  app.get('/', (req, res, next) => (vendored() ? res.sendFile(page) : next()))
+  app.get('/', limiter, (req, res, next) => (vendored() ? res.sendFile(page) : next()))
   for (const [url, dir] of MOUNTS) {
     const serve = express.static(path.join(vendorDir, dir), { index: false })
-    app.use(url, (req, res, next) => (vendored() ? serve(req, res, next) : next()))
+    app.use(url, limiter, (req, res, next) => (vendored() ? serve(req, res, next) : next()))
   }
-  app.get('/', (_req, res) => {
+  app.get('/', limiter, (_req, res) => {
     const record = readRecord(file)
     res.type('html').send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>rms-app dev</title><body style="font-family:system-ui;margin:16px"><h1>rms-app dev status</h1><pre style="white-space:pre-wrap">${esc(JSON.stringify(record, null, 2))}</pre>`)
   })
-  app.get('/api/dev/status', (_req, res) => {
+  app.get('/api/dev/status', limiter, (_req, res) => {
     const record = readRecord(file)
     if (!record) return res.status(404).json({ error: 'no status stored yet' })
     res.json(record)
@@ -84,7 +85,7 @@ function createApp({ token, file = statusFile(), normalize = normalizer(), vendo
     if (!m || !same(m[1], secret)) return res.status(401).json({ error: 'unauthorized' })
     next()
   }
-  app.put('/api/dev/status', auth, express.json({ limit: '1mb' }), (req, res) => {
+  app.put('/api/dev/status', limiter, auth, express.json({ limit: '1mb' }), (req, res) => {
     const record = normalize(req.body)
     if (!record) return res.status(400).json({ error: 'not a status record' })
     writeRecord(file, record)
