@@ -63,7 +63,6 @@ function createApp({ token, file = statusFile(), normalize = normalizer(), vendo
   app.disable('x-powered-by')
   // this site is local; the limit only guards against a runaway page or script (and keeps CodeQL's rate-limit rule satisfied)
   const limiter = rateLimit({ windowMs: 60000, limit, standardHeaders: true, legacyHeaders: false })
-  app.use(limiter)
   const page = path.join(vendorDir, 'public', 'dev', 'index.html')
   const vendored = () => fs.existsSync(page)
   app.get('/', limiter, (req, res, next) => (vendored() ? res.sendFile(page) : next()))
