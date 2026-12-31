@@ -52,3 +52,8 @@ amplify-gradle-config.json
 amplifytools.xcconfig
 .secret-*
 #amplify-do-not-edit-end
+
+# the vendored dev board carries matter-js under its jyau-life path (issue GH-471)
+!dev-site/vendor/board/node_modules/
+!dev-site/vendor/board/node_modules/matter-js/
+!dev-site/vendor/board/node_modules/matter-js/build/
