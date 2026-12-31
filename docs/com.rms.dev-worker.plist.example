@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- (issue GH-472) The rms-app dev worker. Copy to ~/Library/LaunchAgents/com.rms.dev-worker.plist, fix the two paths, run `npm run build` once in the repo, then:
+     launchctl load ~/Library/LaunchAgents/com.rms.dev-worker.plist
+     Do NOT load it on a machine where the jyau-life worker (com.jyau.life-worker) runs: this worker exits at start when that one is present.
+     It listens on 127.0.0.1:2469 only; the bearer token is read from ~/.claude/rms-dev-site.token (start `npm run dev-site` once to create it). -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.rms.dev-worker</string>
+  <key>ProgramArguments</key><array><string>/opt/homebrew/bin/node</string><string>/Users/you/Documents/rms-app/worker/index.mjs</string></array>
+  <key>WorkingDirectory</key><string>/Users/you/Documents/rms-app</string>
+  <key>EnvironmentVariables</key><dict>
+    <key>HOME</key><string>/Users/you</string>
+    <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <!-- no KeepAlive: a worker that stood down must stay down -->
+  <key>StandardOutPath</key><string>/tmp/rms-dev-worker.log</string>
+  <key>StandardErrorPath</key><string>/tmp/rms-dev-worker.log</string>
+</dict>
+</plist>

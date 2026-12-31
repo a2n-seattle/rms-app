@@ -7,7 +7,8 @@
     "test:unit": "node backend-unit-test.js",
     "test:integ": "node backend-integ-test.js",
     "qa": "node scripts/qa/run.mjs",
-    "dev-site": "node dev-site/server.js"
+    "dev-site": "node dev-site/server.js",
+    "dev-worker": "node worker/index.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-cloudwatch": "^3.797.0",
