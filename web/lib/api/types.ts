@@ -169,6 +169,8 @@ export interface ListHistoryInput {
 export interface ListHistoryResult {
     items: HistorySchema[]
     nextPageToken?: string
+    /** True when older history sits beyond the recent list (GH-469); omitted otherwise. */
+    truncated?: boolean
 }
 
 export interface BatchSchema {
