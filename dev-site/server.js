@@ -84,6 +84,7 @@ function createApp({ token, file = statusFile(), normalize = normalizer(), vendo
     if (!m || !same(m[1], secret)) return res.status(401).json({ error: 'unauthorized' })
     next()
   }
+  require('./manager-routes').mount(app, { auth })
   app.put('/api/dev/status', limiter, auth, express.json({ limit: '1mb' }), (req, res) => {
     const record = normalize(req.body)
     if (!record) return res.status(400).json({ error: 'not a status record' })
