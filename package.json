@@ -6,7 +6,8 @@
     "test": "node backend-test.js",
     "test:unit": "node backend-unit-test.js",
     "test:integ": "node backend-integ-test.js",
-    "qa": "node scripts/qa/run.mjs"
+    "qa": "node scripts/qa/run.mjs",
+    "dev-site": "node dev-site/server.js"
   },
   "dependencies": {
     "@aws-sdk/client-cloudwatch": "^3.797.0",
@@ -17,7 +18,8 @@
     "@aws-sdk/client-pinpoint": "^3.797.0",
     "@aws-sdk/lib-dynamodb": "^3.797.0",
     "@aws-sdk/util-dynamodb": "^3.797.0",
-    "aws-amplify": "^6.14.3"
+    "aws-amplify": "^6.14.3",
+    "express": "^4.22.3"
   },
   "devDependencies": {
     "@aws-amplify/backend": "^1.23.0",
