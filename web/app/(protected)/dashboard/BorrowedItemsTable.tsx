@@ -1,41 +1,15 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
 import { Table } from "@/components/ui/Table"
 import { Checkbox } from "@/components/ui/Checkbox"
 import { ButtonLink } from "@/components/ui/ButtonLink"
 import type { ItemsSchema } from "@/lib/api/types"
+import { useItemSelection } from "@/lib/useItemSelection"
 import styles from "./dashboard.module.css"
 
 export function BorrowedItemsTable({ items }: { items: ItemsSchema[] }) {
-    const [selected, setSelected] = useState<Set<string>>(new Set())
-    const headerCheckboxRef = useRef<HTMLInputElement>(null)
 
-    useEffect(() => {
-        if (!headerCheckboxRef.current) {
-            return
-        }
-        headerCheckboxRef.current.checked = selected.size > 0 && selected.size === items.length
-        headerCheckboxRef.current.indeterminate = selected.size > 0 && selected.size < items.length
-    }, [items, selected])
-
-    function toggle(id: string) {
-        setSelected((prev) => {
-            const next = new Set(prev)
-            if (next.has(id)) {
-                next.delete(id)
-            } else {
-                next.add(id)
-            }
-            return next
-        })
-    }
-
-    function toggleAll() {
-        setSelected((prev) => (prev.size === items.length ? new Set() : new Set(items.map((item) => item.id))))
-    }
-
-    const selectedIds = Array.from(selected)
+    const { selected, selectedIds, headerCheckboxRef, toggle, toggleAll } = useItemSelection(items)
     const returnHref = `/return?${selectedIds.map((id) => `ids=${encodeURIComponent(id)}`).join("&")}`
 
     return (
