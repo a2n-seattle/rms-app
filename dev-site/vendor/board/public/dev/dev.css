@@ -1,0 +1,100 @@
+/* Dev board (issue #386): a vertical pipeline of chambers; each open issue is a ball. Documented in design/index.html (Dev board). */
+.dev{padding:0 0 40px}
+.dev .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-card);padding:14px 16px;margin-bottom:14px}
+.dev .kv{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line);font-size:.875rem}
+.dev .kv:first-child{border-top:0}.dev .kv>span{color:var(--text-muted)}.dev .kv>b{text-align:right;overflow-wrap:anywhere}.dev .kv b.warn{color:var(--warning)}.dev .kv b.bad{color:var(--danger)}
+.pipe{margin:0}
+.pipe-note{font-size:.75rem;color:var(--text-muted);font-weight:400}.pipe-note.bad{color:var(--danger)}.pipe-note.warn{color:var(--warning)}
+/* chamber: a rounded bin whose height is set from its balls (+ one spare row) and eases 300 ms when it grows or shrinks; the gate is a bar at its bottom */
+.chamber{position:relative;margin:0 0 6px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-card);overflow:hidden;transition:height .3s ease}
+.chamber>h3{position:absolute;left:12px;top:6px;margin:0;font-size:.8125rem;color:var(--text-muted);display:flex;gap:8px;align-items:center}
+.chamber>h3 small{background:var(--surface-2);border-radius:var(--radius-pill);padding:0 8px;color:var(--text);font-weight:600}
+.chamber.small{background:transparent}
+/* funnel: the stage chamber drawn as SVG (wide body, sloping walls, a fixed spout and a gate flap); the SVG is the shape, so the box chrome goes */
+.chamber.funnel{background:none;border:0;border-radius:0;overflow:visible}
+.funnel-svg{position:absolute;left:0;top:0;pointer-events:none}
+.funnel-fill{fill:color-mix(in srgb,var(--accent) 6%,var(--bg));stroke:none}
+.funnel-wall{fill:none;stroke:var(--accent-line);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.funnel-glint{fill:none;stroke:var(--text);stroke-opacity:.12;stroke-width:3;stroke-linecap:round}
+.gate-door{fill:var(--danger);transform-box:fill-box;transform-origin:left center;transition:transform .6s ease}
+.chamber.gate-open .gate-door{fill:var(--success);transform:rotate(-80deg)}
+.hopper .funnel-fill{fill:var(--surface-2)}.hopper .funnel-wall{stroke:var(--text-dim)}
+/* a pile cannot carry a label under each ball, so the one-word reason stays in the ball's dialog (the tube and the static layout keep it) */
+.chamber.funnel .reason,.reason.quiet{opacity:0}
+/* tube: bands behind the balls, one per run (the U-turns are the band ends), a hopper under the last run that opens when a builder can start the next issue */
+.tube .run{position:absolute;height:6px;border-radius:3px;background:var(--accent-line)}
+.hopper{position:absolute;display:flex;flex-direction:column;align-items:center;font-size:.6875rem;color:var(--text-muted);width:80px;text-align:center}
+.hopper-svg{display:block}
+.hopper-svg{overflow:visible}
+/* a trapdoor split in the middle (issue #679): each door hangs from its OUTER edge and swings DOWN 90 degrees; the hinge is an explicit point of the 80x44 svg (WebKit reads fill-box keyword origins differently, issue #1075); --door-l / --door-r (and the -open pair) come from board.js hopperDoors */
+.hopper .door{fill:var(--danger);transform-box:view-box;transition:transform .6s ease,fill .3s}
+.hopper .door-l{transform-origin:20px 42px;transform:rotate(var(--door-l,0deg))}
+.hopper .door-r{transform-origin:60px 42px;transform:rotate(var(--door-r,0deg))}
+.hopper.open .door{fill:var(--success)}
+.hopper-ball{fill:var(--text-dim);opacity:0}
+/* the next issue drops through the middle: both doors open, a ball falls out of the spout */
+.hopper.dropping .door-l{transform:rotate(var(--door-l-open,90deg));fill:var(--success)}
+.hopper.dropping .door-r{transform:rotate(var(--door-r-open,-90deg));fill:var(--success)}
+.hopper.dropping .hopper-ball{animation:hopper-fall 1s ease-in}
+@keyframes hopper-fall{0%{opacity:1;transform:translateY(0)}60%{opacity:1;transform:translateY(34px)}100%{opacity:0;transform:translateY(46px)}}
+.hopper .why{margin-top:4px;color:var(--warning)}.hopper.open .why{color:var(--success)}
+/* ball: 40px, absolutely positioned by the layout; colour = state */
+.ball{--ball:40px;position:absolute;width:var(--ball);height:var(--ball);padding:0;min-height:0;border-radius:50%;border:2px solid transparent;font:600 .6875rem/1 var(--font);display:flex;align-items:center;justify-content:center;cursor:pointer;background:var(--surface-2);color:var(--text);transition:left .3s ease,top .3s ease}
+.tube{--ball:40px}
+.ball.red{background:var(--danger);color:var(--ink)}.ball.orange{background:#ffc882;color:var(--ink)}.ball.yellow{background:var(--warning);color:var(--ink)}.ball.green{background:var(--success);color:var(--ink)}
+.ball.neutral{background:var(--surface-2);border-color:var(--text-dim)}
+.ball.p-high{border-color:var(--text)}.ball.red.p-high,.ball.orange.p-high,.ball.yellow.p-high,.ball.green.p-high{border-color:var(--ink);box-shadow:0 0 0 2px var(--text)}
+.ball .rank{position:absolute;top:-6px;left:-6px;min-width:18px;height:18px;border-radius:9px;background:var(--ink);color:var(--text);font-size:.625rem;display:flex;align-items:center;justify-content:center;border:1px solid var(--line)}
+.ball .order{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;padding:0 3px;box-sizing:border-box;border-radius:9px;background:var(--accent);color:var(--ink);font-size:.625rem;font-style:normal;display:flex;align-items:center;justify-content:center;border:1px solid var(--ink)}
+.ball .flag{position:absolute;right:-4px;bottom:-4px;width:12px;height:12px;border-radius:50%;background:var(--ink);border:2px solid var(--text);font-size:0}
+.reason{position:absolute;width:var(--ball);margin-left:-4px;padding:0 4px;box-sizing:content-box;text-align:center;font-size:.625rem;line-height:14px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.ball:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+/* a ball that moved to another chamber falls from where it was (--dy) in 600 ms */
+@keyframes drop{from{transform:translateY(var(--dy))}to{transform:none}}
+.ball.drop{animation:drop .6s cubic-bezier(.5,0,.9,.6)}
+/* physics on: the engine moves the balls every frame, so no CSS easing and no falling animation */
+#boxes[data-physics="on"] .ball{transition:none}#boxes[data-physics="on"] .ball.drop{animation:none}
+/* a ball Claude is working on carries a ring that turns (issue #460); it stops with reduced motion and never shows on a ball that waits on Jeremy */
+.ball.working::after{content:'';position:absolute;inset:-6px;border-radius:50%;border:2px solid transparent;border-top-color:var(--accent);border-right-color:var(--accent);pointer-events:none;animation:ball-spin 1.1s linear infinite}
+@keyframes ball-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.chamber,.ball,.hopper .door,.gate-door{transition:none}.ball.drop{animation:none}.ball.working::after{animation:none}.hopper.dropping .hopper-ball{animation:none}.hopper.dropping .door{transition:none}}
+#ball-status{margin:0 0 8px}
+#ball-body p{margin:6px 0;color:var(--text-muted);font-size:.875rem}
+.mgr-card .kv,.rb-runs .kv{border-top:1px solid var(--line)}
+#tilt[hidden]{display:none}
+
+/* layout (issue #386): one gray box per repo (name and mode, its manager, its stats, then its pipeline), 300-340px wide; the boxes sit side by side and wrap on a wide screen and a phone shows ONE at a time with a pill switcher */
+#budget{display:flex;flex-wrap:wrap;gap:4px 24px;padding:6px 16px}
+#budget .kv{border-top:0;gap:8px}
+.dev .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,340px));justify-content:center;gap:16px;align-items:start}
+.repo-box{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-card);padding:12px}
+.repo-box>*{margin:0 0 10px}.repo-box>:last-child{margin-bottom:0}
+.rb-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:1rem;margin:0}
+.rb-mgr .filterbar{margin:4px 0 0}
+.repo-box .chamber{background:transparent}
+#switch{display:none;overflow-x:auto;flex-wrap:nowrap}
+@media (max-width:700px){
+  #switch:not([hidden]){display:flex}
+  .dev .cols{grid-template-columns:minmax(0,1fr)}
+  .repo-box:not(.active){display:none}
+}
+/* the plan / PR text of a ball's dialog: plain text, scrolls inside the dialog (issue #392) */
+.dev-text{white-space:pre-wrap;overflow-wrap:anywhere;max-height:28vh;overflow:auto;padding:8px 10px;margin:8px 0;border:1px solid var(--line);border-radius:var(--radius-card);background:var(--surface-2);font-size:.8125rem;line-height:1.4}
+/* issues #507, #575: the Managers panel is the Local chat's .chatpanel (style.css) with a pill <select> in its header; only the Managers pill's dot and the note are its own */
+.mgr-dot{position:absolute;top:2px;right:2px;display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--blue)}.mgr-dot[data-kind=needs]{background:var(--danger)}.mgr-dot[hidden]{display:none}
+.mgrpanel .mgr-strip{display:grid;gap:6px;max-height:96px;overflow-y:auto;padding:0 12px 8px}.mgrpanel .mgr-strip[hidden],.mgrpanel .mgr-agentbar[hidden]{display:none}.mgrpanel .mgr-tap{width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer}.mgrpanel .mgr-agentbar{align-items:center;gap:8px}
+.mgrpanel .mgr-login{display:grid;gap:6px;padding:0 12px 8px}.mgrpanel .mgr-login[hidden]{display:none}.mgrpanel .mgr-login p{margin:0}.mgrpanel .mgr-login input{min-width:0;flex:1 1 8rem}
+.mgrpanel .mgr-note{margin:0}.mgrpanel .mgr-note:empty{display:none}
+/* issue #840: older sessions above the live one: a plain rule with small muted text between sessions, and the pill that loads one more page */
+.mgrpanel .mgr-divider{display:flex;align-items:center;gap:10px;margin:10px 0;color:var(--text-muted);font-size:.75rem}.mgrpanel .mgr-divider::before,.mgrpanel .mgr-divider::after{content:"";flex:1;border-top:1px solid var(--line)}
+.mgrpanel .mgr-more{align-self:center;margin:4px auto}.mgrpanel .mgr-histerr{margin:4px 0;text-align:center}
+.mgrpanel .chatform{position:sticky;bottom:0}
+
+/* issue #538: the work-order sheet (a sortable list: a handle moves the row; documented in design/index.html) */
+.sortlist{list-style:none;margin:8px 0;padding:0;display:grid;gap:6px}
+.sortlist li{display:flex;align-items:center;gap:10px;padding:6px 10px;border:1px solid var(--line);border-radius:var(--radius-card);background:var(--surface-2);min-height:44px}
+.sortlist li.dragging{border-color:var(--accent);box-shadow:0 4px 14px rgba(0,0,0,.45)}
+.sortlist .grip{flex:none;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;margin:-6px 0 -6px -10px;touch-action:none;cursor:grab;background:transparent;border:0;color:var(--muted);font-size:1.25rem;line-height:1}
+.sortlist .grip:focus-visible{outline:2px solid var(--accent);border-radius:var(--radius-card)}
+.sortlist .sl-text{flex:1;min-width:0;overflow-wrap:anywhere}
+.dev .run-btns{flex:none;white-space:nowrap}.dev .run-btn{min-width:28px;padding:2px 8px}

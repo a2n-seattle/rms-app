@@ -1,0 +1,19 @@
+<!doctype html><html lang="en" data-section="home" data-bare data-nochat><head><title>Dev board</title><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="stylesheet" href="/assets/style.css"><script src="/assets/chat-render.js" defer></script><link rel="stylesheet" href="/dev/dev.css"></head>
+<body class="wide">
+<nav><a href="/">← Home</a></nav>
+<main class="dev">
+<h1>Dev board</h1>
+<div class="filterbar"><button type="button" class="secondary" id="refresh">Refresh</button><button type="button" class="secondary" id="tilt" hidden>Enable tilt</button><span class="pipe-note" id="fresh" role="status"></span><span class="pipe-note" id="worker-seen" role="status"></span></div>
+<div id="worker-keeper" aria-label="Worker"></div>
+<div class="empty" id="msg" role="status"></div>
+<div class="card" id="budget"><div class="empty">Loading...</div></div>
+<div id="controls" aria-label="Controls"></div>
+<div id="switch" class="filterbar" aria-label="Repo" hidden></div>
+<div id="boxes" class="cols"><div class="empty">Loading...</div></div>
+<dialog id="mgr-dlg"><form method="dialog"><h3 id="mgr-title"></h3><p id="mgr-text"></p><div id="mgr-extra" class="filterbar" hidden></div><div class="filterbar"><button type="submit" value="ok" id="mgr-ok">Confirm</button><button type="submit" value="cancel" class="secondary">Cancel</button></div></form></dialog>
+<dialog id="order-dlg"><h3 id="order-title">Work order</h3><p class="pipe-note">Drag the handle (or use the arrow keys on it) to set which approved issue is built first. Save writes the order the manager follows.</p><ol class="sortlist" id="order-list"></ol><div class="filterbar"><button type="button" id="order-save" disabled>Save</button><button type="button" class="secondary" id="order-cancel">Cancel</button></div></dialog>
+<dialog id="ball-dlg"><h3 id="ball-title"></h3><div id="ball-body"></div><div class="filterbar" id="ball-bar"></div></dialog>
+</main>
+<script src="/assets/chat-render.js"></script>
+<script src="/vendor/matter-js/matter.min.js"></script>
+<script type="module" src="/dev/dev.js"></script></body></html>

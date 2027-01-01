@@ -1,0 +1,20 @@
+[
+  "public/assets/action-banner.js",
+  "public/assets/chat-render.js",
+  "public/assets/chat-ui.js",
+  "public/assets/scroll-fade-auto.js",
+  "public/assets/style.css",
+  "public/dev/board.js",
+  "public/dev/dev.css",
+  "public/dev/dev.js",
+  "public/dev/index.html",
+  "public/dev/manager-chat.js",
+  "public/dev/manager-login.js",
+  "public/dev/matter-engine.js",
+  "public/dev/physics.js",
+  "shared/action-items.js",
+  "shared/markdown.js",
+  "shared/slot-settings.js",
+  "shared/worker-heartbeat.js",
+  "node_modules/matter-js/build/matter.min.js"
+]

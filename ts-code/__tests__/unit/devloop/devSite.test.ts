@@ -17,7 +17,7 @@ let file: string
 beforeEach(async () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "rms-dev-site-"))
     file = path.join(dir, "rms-dev-status.json")
-    server = site.start({ port: 0, token: TOKEN, file, normalize: normalizeStatus })
+    server = site.start({ port: 0, token: TOKEN, file, normalize: normalizeStatus, vendorDir: path.join(dir, "no-vendor") })
     await new Promise((r) => server.once("listening", r))
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 })

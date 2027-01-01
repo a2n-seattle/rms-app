@@ -1,5 +1,6 @@
 // The rms-app dev site (issue GH-470, part 1 of epic #468). Express on 127.0.0.1 only; serves the dev status record.
-//   GET /                 placeholder page: the record as JSON (the real board arrives with part 2)
+//   GET /                 the vendored board (dev-site/vendor/board/, synced from jyau-life, issue GH-471) with its assets under /dev, /assets, /shared, /vendor/matter-js;
+//                         the placeholder page (the record as JSON) when nothing is vendored
 //   GET /api/dev/status   the stored record (404 until one was stored)
 //   PUT /api/dev/status   stores the record; needs `Authorization: Bearer <token>` (~/.claude/rms-dev-site.token, created on first start, mode 600)
 // The record is also kept in ~/.claude/rms-dev-status.json. Port 2468, or RMS_DEV_SITE_PORT. Needs `npm run build` first (the normalizer is compiled to ts-output/).
@@ -9,6 +10,7 @@ const os = require('node:os')
 const path = require('node:path')
 const crypto = require('node:crypto')
 const express = require('express')
+const rateLimit = require('express-rate-limit')
 
 const HOST = '127.0.0.1'
 const DEFAULT_PORT = 2468
@@ -49,17 +51,30 @@ function writeRecord(file, record) {
   fs.renameSync(tmp, file)
 }
 
+const VENDOR_DIR = path.join(__dirname, 'vendor', 'board')
+// Life serves public/ at /, shared/ at /shared and the matter-js build at /vendor/matter-js; the vendored copy keeps those source paths.
+const MOUNTS = [['/dev', 'public/dev'], ['/assets', 'public/assets'], ['/shared', 'shared'], ['/vendor/matter-js', 'node_modules/matter-js/build']]
+
 const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c])
 
-function createApp({ token, file = statusFile(), normalize = normalizer() } = {}) {
+function createApp({ token, file = statusFile(), normalize = normalizer(), vendorDir = VENDOR_DIR, limit = 600 } = {}) {
   const secret = token || loadToken()
   const app = express()
   app.disable('x-powered-by')
-  app.get('/', (_req, res) => {
+  // this site is local; the limit only guards against a runaway page or script (and keeps CodeQL's rate-limit rule satisfied)
+  const limiter = rateLimit({ windowMs: 60000, limit, standardHeaders: true, legacyHeaders: false })
+  const page = path.join(vendorDir, 'public', 'dev', 'index.html')
+  const vendored = () => fs.existsSync(page)
+  app.get('/', limiter, (req, res, next) => (vendored() ? res.sendFile(page) : next()))
+  for (const [url, dir] of MOUNTS) {
+    const serve = express.static(path.join(vendorDir, dir), { index: false })
+    app.use(url, limiter, (req, res, next) => (vendored() ? serve(req, res, next) : next()))
+  }
+  app.get('/', limiter, (_req, res) => {
     const record = readRecord(file)
     res.type('html').send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>rms-app dev</title><body style="font-family:system-ui;margin:16px"><h1>rms-app dev status</h1><pre style="white-space:pre-wrap">${esc(JSON.stringify(record, null, 2))}</pre>`)
   })
-  app.get('/api/dev/status', (_req, res) => {
+  app.get('/api/dev/status', limiter, (_req, res) => {
     const record = readRecord(file)
     if (!record) return res.status(404).json({ error: 'no status stored yet' })
     res.json(record)
@@ -70,7 +85,7 @@ function createApp({ token, file = statusFile(), normalize = normalizer() } = {}
     next()
   }
   require('./manager-routes').mount(app, { auth })
-  app.put('/api/dev/status', auth, express.json({ limit: '1mb' }), (req, res) => {
+  app.put('/api/dev/status', limiter, auth, express.json({ limit: '1mb' }), (req, res) => {
     const record = normalize(req.body)
     if (!record) return res.status(400).json({ error: 'not a status record' })
     writeRecord(file, record)
@@ -91,4 +106,4 @@ if (require.main === module) {
   server.on('error', (e) => { console.error(`dev site: ${e.message}`); process.exit(1) })
 }
 
-module.exports = { HOST, DEFAULT_PORT, createApp, start, loadToken, tokenFile, statusFile }
+module.exports = { VENDOR_DIR, MOUNTS, HOST, DEFAULT_PORT, createApp, start, loadToken, tokenFile, statusFile }
